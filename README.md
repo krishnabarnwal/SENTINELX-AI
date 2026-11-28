@@ -1,4 +1,5 @@
 # SentinelX AI
+[![Live Demo](https://img.shields.io/badge/Live_Demo-SentinelX_AI-14B8A6?style=for-the-badge&logo=vercel)](https://sentinelx-ai-beige.vercel.app)
 
 **Discover. Analyze. Prioritize. Protect.**
 
