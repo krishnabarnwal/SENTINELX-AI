@@ -127,11 +127,25 @@ export const apiClient = {
       },
     ),
 
-  updateFindingStatus: (findingId: string, status: FindingStatus) =>
+  updateFindingStatus: (
+    findingId: string,
+    status: FindingStatus,
+    analystNotes?: string | null,
+    verificationEvidence?: string | null,
+  ) =>
     request<Finding>(`/findings/${encodeURIComponent(findingId)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, analystNotes, verificationEvidence }),
     }),
+
+  verifyDiagnostics: () =>
+    request<{
+      fastapi: { status: string; detail: string };
+      nmap: { status: string; detail: string };
+      mongodb: { status: string; detail: string };
+      gemini: { status: string; detail: string; model?: string };
+      nvd: { status: string; detail: string };
+    }>('/diagnostics/verify', { method: 'POST' }),
 
   updateAuthorizedTargets: (targets: string[]) =>
     request<{ authorizedTargets: string[] }>('/settings/authorized-targets', {

@@ -1,10 +1,12 @@
 """
-NVD Advisory Provider — queries NVD API v2 for CVE data matched by keyword (product+version).
+NVD Advisory Provider — queries NVD API v2 for CVE data matched by CPE or keyword (product+version).
 
-Supports optional NVD_API_KEY for higher rate limits.  Results are cached in-memory with TTL.
-Falls back to empty list on timeout or HTTP errors — never fabricates CVEs.
+Supports optional NVD_API_KEY for higher rate limits. Results are persisted in MongoDB
+(or local JSON fallback) via StorageRepository with configurable TTL, bounded retries,
+and graceful offline/rate-limit handling. Never fabricates CVEs or CVSS scores.
 """
 
+from datetime import datetime, timezone
 import hashlib
 import logging
 import time
@@ -14,50 +16,70 @@ import httpx
 
 from app.config import settings
 from app.services.findings_engine import AdvisoryProvider
+from app.services.storage import storage
 
 logger = logging.getLogger("sentinelx.nvd")
 
 NVD_API_BASE = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 CACHE_TTL_SECONDS = 24 * 60 * 60  # 24 hours
 MAX_RESULTS = 5
-
-_cache: dict[str, tuple[float, list[dict]]] = {}
+MAX_RETRIES = 1
 
 
 def _cache_key(product: str | None, version: str | None, cpe: str | None) -> str:
-    raw = f"{product or ''}|{version or ''}|{cpe or ''}"
+    raw = f"{(product or '').strip().lower()}|{(version or '').strip().lower()}|{(cpe or '').strip().lower()}"
     return hashlib.md5(raw.encode()).hexdigest()
 
 
 class NvdAdvisoryProvider:
-    """Live NVD API v2 advisory provider with in-memory TTL cache."""
+    """Live NVD API v2 advisory provider with persistent TTL cache and bounded retry."""
 
-    def __init__(self) -> None:
+    def __init__(self, ttl_seconds: int = CACHE_TTL_SECONDS) -> None:
         self._api_key: str = getattr(settings, "nvd_api_key", "") or ""
-        self._timeout = 12.0
+        self._timeout = 10.0
+        self._ttl_seconds = ttl_seconds
 
     def lookup(self, product: str | None, version: str | None, cpe: str | None) -> list[dict]:
-        # Skip lookups for generic/unknown services
         if not product or product.lower() in ("unknown", ""):
             return []
 
         key = _cache_key(product, version, cpe)
-        cached = _cache.get(key)
-        if cached and (time.time() - cached[0]) < CACHE_TTL_SECONDS:
-            return cached[1]
+        cached = storage.get_nvd_cache(key)
+        if cached is not None:
+            return cached.get("advisories", [])
 
-        results = self._query_nvd(product, version, cpe)
-        _cache[key] = (time.time(), results)
-        return results
+        advisories, status = self._query_nvd_with_retry(product, version, cpe)
+        # Only persist successful or authoritative empty responses (don't poison cache on transient errors)
+        if status in ("ok", "rate_limited"):
+            ttl = self._ttl_seconds if status == "ok" else 300  # 5m backoff cache on 403
+            storage.set_nvd_cache(
+                cache_key=key,
+                context={"product": product, "version": version, "cpe": cpe},
+                advisories=advisories,
+                status=status,
+                ttl_seconds=ttl,
+            )
+        return advisories
 
-    def _query_nvd(self, product: str | None, version: str | None, cpe: str | None) -> list[dict]:
-        """Query NVD API v2 by CPE match or keyword search."""
+    def _query_nvd_with_retry(
+        self, product: str | None, version: str | None, cpe: str | None
+    ) -> tuple[list[dict], str]:
+        for attempt in range(MAX_RETRIES + 1):
+            advisories, status = self._query_nvd_once(product, version, cpe)
+            if status in ("ok", "rate_limited"):
+                return advisories, status
+            if attempt < MAX_RETRIES:
+                time.sleep(0.5)
+        return [], "error"
+
+    def _query_nvd_once(
+        self, product: str | None, version: str | None, cpe: str | None
+    ) -> tuple[list[dict], str]:
         headers: dict[str, str] = {}
         if self._api_key:
             headers["apiKey"] = self._api_key
 
         params: dict[str, str] = {"resultsPerPage": str(MAX_RESULTS)}
-
         if cpe:
             params["cpeName"] = cpe
         else:
@@ -66,22 +88,22 @@ class NvdAdvisoryProvider:
                 keyword = f"{keyword} {version}"
             keyword = keyword.strip()
             if not keyword:
-                return []
+                return [], "ok"
             params["keywordSearch"] = keyword
-            params["keywordExactMatch"] = ""
 
         try:
             with httpx.Client(timeout=self._timeout) as client:
                 resp = client.get(NVD_API_BASE, params=params, headers=headers)
                 if resp.status_code == 403:
                     logger.warning("NVD API rate-limited (403). Returning empty.")
-                    return []
+                    return [], "rate_limited"
                 resp.raise_for_status()
                 data = resp.json()
         except (httpx.HTTPError, httpx.TimeoutException, Exception) as exc:
             logger.warning("NVD API query failed: %s", exc)
-            return []
+            return [], "error"
 
+        retrieved_at = datetime.now(timezone.utc).isoformat()
         advisories: list[dict] = []
         for vuln in data.get("vulnerabilities", [])[:MAX_RESULTS]:
             cve_item = vuln.get("cve", {})
@@ -89,7 +111,6 @@ class NvdAdvisoryProvider:
             descriptions = cve_item.get("descriptions", [])
             desc_en = next((d["value"] for d in descriptions if d.get("lang") == "en"), "")
 
-            # Extract CVSS score (prefer v3.1, fallback to v3.0, then v2.0)
             cvss_score: Optional[float] = None
             cvss_source: Optional[str] = None
             metrics = cve_item.get("metrics", {})
@@ -112,11 +133,14 @@ class NvdAdvisoryProvider:
                 "description": desc_en[:300],
                 "cvssScore": cvss_score,
                 "cvssSource": cvss_source,
+                "published": cve_item.get("published"),
+                "lastModified": cve_item.get("lastModified"),
+                "retrievedAt": retrieved_at,
                 "references": references,
                 "matchConfidence": "exact_cpe" if cpe else "keyword",
             })
 
-        return advisories
+        return advisories, "ok"
 
 
 class NullAdvisoryProvider:
@@ -126,13 +150,19 @@ class NullAdvisoryProvider:
         return []
 
 
-def get_advisory_provider() -> AdvisoryProvider:
-    """Factory: return live NVD provider if network is available, else null."""
+def check_nvd_connectivity() -> bool:
+    """Quick connectivity check to NIST NVD API."""
     try:
-        # Quick connectivity check
         with httpx.Client(timeout=3.0) as client:
-            client.head("https://services.nvd.nist.gov", follow_redirects=True)
-        return NvdAdvisoryProvider()  # type: ignore[return-value]
+            resp = client.head("https://services.nvd.nist.gov", follow_redirects=True)
+            return resp.status_code < 500
     except Exception:
-        logger.info("NVD API unreachable — using NullAdvisoryProvider.")
-        return NullAdvisoryProvider()  # type: ignore[return-value]
+        return False
+
+
+def get_advisory_provider() -> AdvisoryProvider:
+    """Return live NVD provider if reachable, else NullAdvisoryProvider."""
+    if check_nvd_connectivity():
+        return NvdAdvisoryProvider()  # type: ignore[return-value]
+    logger.info("NVD API unreachable — using NullAdvisoryProvider.")
+    return NullAdvisoryProvider()  # type: ignore[return-value]

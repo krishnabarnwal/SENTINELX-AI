@@ -4,17 +4,21 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-bg-main: #080C14;
-  --color-bg-sidebar: #0B101A;
-  --color-surface-primary: #101722;
-  --color-surface-secondary: #151E2B;
-  --color-border-subtle: #202C3C;
+  --color-bg-main: #080D16;
+  --color-bg-sidebar: #0C121D;
+  --color-surface-primary: #111A27;
+  --color-surface-secondary: #162130;
+  --color-surface-elevated: #192638;
+  --color-border-subtle: #1B293A;
+  --color-border-default: #253244;
 
   --color-accent-primary: #14B8A6;
-  --color-accent-secondary: #3B82F6;
+  --color-accent-hover: #2DD4BF;
+  --color-accent-secondary: #60A5FA;
 
   --color-text-primary: #F1F5F9;
-  --color-text-secondary: #94A3B8;
+  --color-text-secondary: #A8B5C7;
+  --color-text-muted: #75869B;
 
   --color-sev-critical: #EF4444;
   --color-sev-high: #F97316;
@@ -23,34 +27,61 @@
   --color-sev-info: #60A5FA;
 }
 
+:root {
+  --sx-bg-app: #080D16;
+  --sx-bg-sidebar: #0C121D;
+  --sx-surface-primary: #111A27;
+  --sx-surface-secondary: #162130;
+  --sx-surface-elevated: #192638;
+  --sx-border: #253244;
+  --sx-border-subtle: #1B293A;
+  --sx-text-primary: #F1F5F9;
+  --sx-text-secondary: #A8B5C7;
+  --sx-text-muted: #75869B;
+  --sx-accent: #14B8A6;
+  --sx-accent-hover: #2DD4BF;
+  --sx-blue: #60A5FA;
+}
+
 @layer base {
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   html,
   body,
   #root {
     height: 100%;
-    background-color: #080C14;
-    color: #F1F5F9;
+    background-color: var(--sx-bg-app);
+    color: var(--sx-text-primary);
     font-family: var(--font-sans);
+    line-height: 1.5;
   }
 
   * {
-    border-color: #202C3C;
+    border-color: var(--sx-border);
   }
 
-  /* Custom refined scrollbars */
+  :focus-visible {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: #080C14;
+    background: var(--sx-bg-app);
   }
   ::-webkit-scrollbar-thumb {
-    background: #202C3C;
-    border-radius: 3px;
+    background: var(--sx-border);
+    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #2E3E54;
+    background: #33465E;
   }
 }
 
@@ -65,24 +96,103 @@
 
 /* Subtle enterprise grid backdrop for topology canvas */
 .topology-grid-bg {
-  background-color: #080C14;
+  background-color: #080D16;
   background-image:
-    radial-gradient(circle at 1px 1px, #1D2838 1px, transparent 0);
+    radial-gradient(circle at 1px 1px, #1B293A 1px, transparent 0);
   background-size: 24px 24px;
 }
 
+/* Dark-theme overrides for React Flow controls & minimap */
+.react-flow__controls {
+  background: #111A27 !important;
+  border: 1px solid #253244 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: #111A27 !important;
+  border-bottom: 1px solid #1B293A !important;
+  color: #A8B5C7 !important;
+  fill: #A8B5C7 !important;
+  width: 30px !important;
+  height: 30px !important;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+
+.react-flow__controls-button:hover {
+  background: #192638 !important;
+  color: #F1F5F9 !important;
+  fill: #F1F5F9 !important;
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+}
+
+.react-flow__minimap {
+  background: #0C121D !important;
+  border: 1px solid #253244 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  html,
   body,
-  #root {
+  #root,
+  .print-reset-container,
+  main {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+    display: block !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
+
   .no-print {
     display: none !important;
   }
+
   .print-only-light {
     background: #ffffff !important;
     color: #0f172a !important;
     border-color: #cbd5e1 !important;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr,
+  .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

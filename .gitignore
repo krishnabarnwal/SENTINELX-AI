@@ -26,3 +26,22 @@ frontend/.vite/
 Thumbs.db
 backend/data/*.db
 backend/data/scans/*.xml
+# Dependency backups
+*.bak
+
+# Generated assessment reports
+/SentinelX AI*.pdf
+/reports/
+*.log
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+.venv/
+dist/
+__pycache__/
+.pytest_cache/

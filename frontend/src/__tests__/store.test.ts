@@ -128,6 +128,26 @@ describe('useAppStore', () => {
     expect(useAppStore.getState().selectedScanContextId).toBe('fresh-scan-999');
   });
 
+  it('addLiveScanResult deduplicates findings by canonical id across repeated scans', () => {
+    const fExisting: Finding = { ...DEMO_FINDINGS[0], id: 'find-other', scanId: 'scan-old' };
+    const fSmb1: Finding = { ...DEMO_FINDINGS[0], id: 'find-smb-445', scanId: 'scan-1' };
+    const fHttp1: Finding = { ...DEMO_FINDINGS[0], id: 'find-http-8000', scanId: 'scan-1' };
+    const fSmb2: Finding = { ...DEMO_FINDINGS[0], id: 'find-smb-445', scanId: 'scan-2' };
+    const fHttp2: Finding = { ...DEMO_FINDINGS[0], id: 'find-http-8000', scanId: 'scan-2' };
+    const scan1: ScanRecord = { ...DEMO_SCANS[0], id: 'scan-1' };
+    const scan2: ScanRecord = { ...DEMO_SCANS[0], id: 'scan-2' };
+
+    useAppStore.setState({ mode: 'live', liveFindings: [fExisting, fSmb1, fHttp1] });
+    useAppStore.getState().addLiveScanResult({ scan: scan2, assets: [], findings: [fSmb2, fHttp2] });
+
+    const ids = useAppStore.getState().liveFindings.map((f) => f.id);
+    expect(ids).toHaveLength(3);
+    expect(ids.filter((id) => id === 'find-smb-445')).toHaveLength(1);
+    expect(ids.filter((id) => id === 'find-http-8000')).toHaveLength(1);
+    expect(useAppStore.getState().liveFindings.find((f) => f.id === 'find-smb-445')?.scanId).toBe('scan-2');
+    expect(scan1.id).toBe('scan-1');
+  });
+
   it('markAllNotificationsRead marks every notification as read', () => {
     useAppStore.getState().markAllNotificationsRead();
     const all = useAppStore.getState().notifications;
@@ -156,7 +176,7 @@ describe('useAppStore', () => {
     const s = useAppStore.getState().systemStatus;
     expect(s.nmapAvailable).toBe(true);
     expect(s.nmapVersion).toBe('7.993');
-    expect(s.aiModel).toBe('gemini-2.5-flash'); // unchanged
+    expect(s.aiModel).toBe('gemini-3.1-flash-lite'); // unchanged
   });
 });
 

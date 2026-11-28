@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     max_concurrent_scans: int = 2
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.1-flash-lite"
     nvd_api_key: str = ""
 
     data_dir: Path = Path(__file__).resolve().parent.parent / "data"

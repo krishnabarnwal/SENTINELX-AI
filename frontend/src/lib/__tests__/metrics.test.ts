@@ -13,6 +13,7 @@ describe('deriveDashboardMetrics', () => {
     expect(metrics.highCount).toBe(4);
     expect(metrics.postureScore).toBeGreaterThanOrEqual(12);
     expect(metrics.postureScore).toBeLessThanOrEqual(99);
+    expect(metrics.postureScore).toBe(DEMO_SCANS[DEMO_SCANS.length - 1].postureScore);
     expect(metrics.postureTrend).toHaveLength(DEMO_SCANS.length);
   });
 

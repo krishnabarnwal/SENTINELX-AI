@@ -3,8 +3,15 @@ import { useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
+  Database,
+  Globe,
+  HardDrive,
+  Laptop,
+  Radio,
+  Rows3,
   Search,
   Server,
+  Shield,
   ShieldAlert,
   X,
 } from 'lucide-react';
@@ -16,7 +23,7 @@ import { formatRelativeTime } from '@/lib/metrics';
 
 type SortField = 'riskScore' | 'ip' | 'ports' | 'lastSeen';
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 const CATEGORY_LABELS: Record<AssetCategory, string> = {
   gateway: 'Gateway / FW',
@@ -29,10 +36,33 @@ const CATEGORY_LABELS: Record<AssetCategory, string> = {
   security_appliance: 'Security / SIEM',
 };
 
+const CategoryIcon: React.FC<{ category: AssetCategory; className?: string }> = ({
+  category,
+  className = 'h-4 w-4 text-[#75869B]',
+}) => {
+  switch (category) {
+    case 'gateway':
+      return <Globe className={className} />;
+    case 'database':
+      return <Database className={className} />;
+    case 'storage':
+      return <HardDrive className={className} />;
+    case 'workstation':
+      return <Laptop className={className} />;
+    case 'iot':
+      return <Radio className={className} />;
+    case 'security_appliance':
+      return <Shield className={className} />;
+    default:
+      return <Server className={className} />;
+  }
+};
+
 export const AssetsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { assets, findings } = useActiveDataset();
   const compactTables = useAppStore((s) => s.compactTables);
+  const setCompactTables = useAppStore((s) => s.setCompactTables);
 
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [riskFilter, setRiskFilter] = useState<string>('all');
@@ -49,6 +79,15 @@ export const AssetsPage: React.FC = () => {
       setPage(1);
     }
   }, [searchParams]);
+
+  const summary = useMemo(() => {
+    const highCrit = assets.filter(
+      (a) => a.riskLevel === 'critical' || a.riskLevel === 'high',
+    ).length;
+    const ports = assets.reduce((acc, a) => acc + a.services.length, 0);
+    const osKnown = assets.filter((a) => Boolean(a.osName)).length;
+    return { highCrit, ports, osKnown };
+  }, [assets]);
 
   const filteredAssets = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -89,23 +128,51 @@ export const AssetsPage: React.FC = () => {
   }, [selectedAsset, findings]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#F1F5F9]">
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#F1F5F9] sm:text-[28px]">
             Asset Inventory
           </h1>
-          <p className="text-xs text-[#94A3B8]">
-            {filteredAssets.length} of {assets.length} discovered hosts · Click any host to inspect services, evidence, and scan snapshots.
+          <p className="mt-1 text-sm text-[#A8B5C7]">
+            {filteredAssets.length} of {assets.length} discovered hosts · Click any row to inspect observed ports, OS fingerprints, and evidence.
           </p>
         </div>
       </div>
 
+      {/* Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] px-4 py-3">
+          <div className="text-xs font-medium text-[#75869B]">Total Hosts</div>
+          <div className="mt-1 font-mono-tech text-2xl font-bold text-[#F1F5F9] tabular-nums">
+            {assets.length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] px-4 py-3">
+          <div className="text-xs font-medium text-[#75869B]">Critical / High Risk</div>
+          <div className="mt-1 font-mono-tech text-2xl font-bold text-[#EF4444] tabular-nums">
+            {summary.highCrit}
+          </div>
+        </div>
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] px-4 py-3">
+          <div className="text-xs font-medium text-[#75869B]">Observed Ports</div>
+          <div className="mt-1 font-mono-tech text-2xl font-bold text-[#14B8A6] tabular-nums">
+            {summary.ports}
+          </div>
+        </div>
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] px-4 py-3">
+          <div className="text-xs font-medium text-[#75869B]">OS Fingerprinted</div>
+          <div className="mt-1 font-mono-tech text-2xl font-bold text-[#60A5FA] tabular-nums">
+            {summary.osKnown}
+          </div>
+        </div>
+      </div>
+
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-[#202C3C] bg-[#101722] p-3">
-        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border border-[#202C3C] bg-[#0B101A] px-2.5 py-1.5">
-          <Search className="h-3.5 w-3.5 text-[#94A3B8]" />
+      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#253244] bg-[#111A27] p-3.5">
+        <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-2">
+          <Search className="h-4 w-4 text-[#75869B]" />
           <input
             type="text"
             value={query}
@@ -114,7 +181,7 @@ export const AssetsPage: React.FC = () => {
               setPage(1);
             }}
             placeholder="Filter by IP, hostname, OS, port, or service..."
-            className="w-full bg-transparent text-xs text-[#F1F5F9] placeholder-[#94A3B8] focus:outline-none"
+            className="w-full bg-transparent text-[13px] text-[#F1F5F9] placeholder-[#75869B] focus:outline-none"
           />
         </div>
 
@@ -124,7 +191,7 @@ export const AssetsPage: React.FC = () => {
             setRiskFilter(e.target.value);
             setPage(1);
           }}
-          className="rounded-md border border-[#202C3C] bg-[#0B101A] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:outline-none"
+          className="rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-2 text-[13px] text-[#F1F5F9] focus:outline-none"
           aria-label="Filter by risk level"
         >
           <option value="all">All Risk Levels</option>
@@ -140,7 +207,7 @@ export const AssetsPage: React.FC = () => {
             setCategoryFilter(e.target.value);
             setPage(1);
           }}
-          className="rounded-md border border-[#202C3C] bg-[#0B101A] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:outline-none"
+          className="rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-2 text-[13px] text-[#F1F5F9] focus:outline-none"
           aria-label="Filter by asset category"
         >
           <option value="all">All Categories</option>
@@ -158,7 +225,7 @@ export const AssetsPage: React.FC = () => {
             setSortBy(f);
             setSortDir(d);
           }}
-          className="rounded-md border border-[#202C3C] bg-[#0B101A] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:outline-none"
+          className="rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-2 text-[13px] text-[#F1F5F9] focus:outline-none"
           aria-label="Sort assets"
         >
           <option value="riskScore:desc">Risk Score (High → Low)</option>
@@ -167,6 +234,20 @@ export const AssetsPage: React.FC = () => {
           <option value="ip:asc">IP Address (Ascending)</option>
           <option value="lastSeen:desc">Recently Seen</option>
         </select>
+
+        <button
+          type="button"
+          onClick={() => setCompactTables(!compactTables)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+            compactTables
+              ? 'border-[#14B8A6]/40 bg-[#14B8A6]/12 text-[#14B8A6]'
+              : 'border-[#253244] bg-[#0C121D] text-[#A8B5C7] hover:text-[#F1F5F9]'
+          }`}
+          title="Toggle compact table density"
+        >
+          <Rows3 className="h-3.5 w-3.5" />
+          {compactTables ? 'Compact' : 'Comfortable'}
+        </button>
       </div>
 
       {/* Table */}
@@ -174,82 +255,87 @@ export const AssetsPage: React.FC = () => {
         <EmptyState
           title="No matching assets found"
           description="Adjust your search query or risk/category filters, or execute a new network scan."
-          icon={<Server className="h-5 w-5" />}
+          icon={<Server className="h-6 w-6 text-[#14B8A6]" />}
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[#202C3C] bg-[#101722]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#202C3C] bg-[#0B101A] text-[11px] uppercase tracking-wider text-[#94A3B8]">
-                  <th className="px-4 py-2.5 font-medium">IP Address</th>
-                  <th className="px-4 py-2.5 font-medium">Hostname &amp; Category</th>
-                  <th className="px-4 py-2.5 font-medium">Operating System</th>
-                  <th className="px-4 py-2.5 text-center font-medium">Open Ports</th>
-                  <th className="px-4 py-2.5 font-medium">Detected Services</th>
-                  <th className="px-4 py-2.5 font-medium">Risk</th>
-                  <th className="px-4 py-2.5 font-medium">Last Seen</th>
+        <div className="overflow-hidden rounded-xl border border-[#253244] bg-[#111A27]">
+          <div className="max-h-[640px] overflow-auto">
+            <table className="w-full text-left text-[13px]">
+              <thead className="sticky top-0 z-10">
+                <tr className="border-b border-[#253244] bg-[#0C121D] text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
+                  <th className="px-4 py-3">IP Address</th>
+                  <th className="px-4 py-3">Hostname &amp; Category</th>
+                  <th className="px-4 py-3">Operating System</th>
+                  <th className="px-4 py-3 text-center">Ports</th>
+                  <th className="px-4 py-3">Detected Services</th>
+                  <th className="px-4 py-3">Risk</th>
+                  <th className="px-4 py-3">Last Seen</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#202C3C]/70">
+              <tbody className="divide-y divide-[#1B293A]">
                 {pagedAssets.map((asset) => (
                   <tr
                     key={asset.id}
                     onClick={() => setSelectedAsset(asset)}
-                    className="cursor-pointer transition-colors hover:bg-[#151E2B]"
+                    className="cursor-pointer transition-colors hover:bg-[#162130]"
                   >
-                    <td className={`px-4 font-mono-tech font-medium text-[#F1F5F9] ${compactTables ? 'py-2' : 'py-3'}`}>
+                    <td className={`px-4 font-mono-tech font-semibold text-[#F1F5F9] ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
                       <div>{asset.ip}</div>
-                      <div className="text-[10px] text-[#94A3B8]">
+                      <div className="text-[11px] font-normal text-[#75869B]">
                         {asset.macAddress ?? 'MAC unknown'}
                       </div>
                     </td>
-                    <td className={`px-4 ${compactTables ? 'py-2' : 'py-3'}`}>
-                      <div className="font-medium text-[#F1F5F9]">
-                        {asset.hostname ?? <span className="italic text-[#94A3B8]">Unknown</span>}
-                      </div>
-                      <div className="text-[11px] text-[#94A3B8]">
-                        {CATEGORY_LABELS[asset.category]}
+                    <td className={`px-4 ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
+                      <div className="flex items-center gap-2">
+                        <CategoryIcon category={asset.category} className="h-4 w-4 shrink-0 text-[#75869B]" />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-[#F1F5F9]">
+                            {asset.hostname ?? <span className="italic text-[#75869B]">Unknown</span>}
+                          </div>
+                          <div className="text-xs text-[#75869B]">
+                            {CATEGORY_LABELS[asset.category]}
+                          </div>
+                        </div>
                       </div>
                     </td>
-                    <td className={`max-w-[180px] truncate px-4 text-[#94A3B8] ${compactTables ? 'py-2' : 'py-3'}`}>
+                    <td className={`max-w-[190px] truncate px-4 text-xs text-[#A8B5C7] ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
                       {asset.osName ? (
                         <span title={asset.osName}>{asset.osName}</span>
                       ) : (
-                        <span className="italic">Not fingerprinted</span>
+                        <span className="italic text-[#75869B]">Not fingerprinted</span>
                       )}
                     </td>
-                    <td className={`px-4 text-center font-mono-tech font-semibold text-[#F1F5F9] ${compactTables ? 'py-2' : 'py-3'}`}>
+                    <td className={`px-4 text-center font-mono-tech font-semibold text-[#F1F5F9] tabular-nums ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
                       {asset.services.length}
                     </td>
-                    <td className={`px-4 ${compactTables ? 'py-2' : 'py-3'}`}>
-                      <div className="flex flex-wrap gap-1">
+                    <td className={`px-4 ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
+                      <div className="flex flex-wrap gap-1.5">
                         {asset.services.slice(0, 4).map((svc) => (
                           <span
                             key={`${svc.protocol}-${svc.port}`}
-                            className="font-mono-tech rounded border border-[#202C3C] bg-[#0B101A] px-1.5 py-0.5 text-[10px] text-[#94A3B8]"
+                            className="font-mono-tech rounded-md border border-[#253244] bg-[#0C121D] px-2 py-0.5 text-[11px] text-[#A8B5C7]"
                           >
                             {svc.port}/{svc.service}
                           </span>
                         ))}
                         {asset.services.length > 4 && (
-                          <span className="px-1 text-[10px] text-[#94A3B8]">
+                          <span className="px-1 text-xs text-[#75869B]">
                             +{asset.services.length - 4}
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className={`px-4 ${compactTables ? 'py-2' : 'py-3'}`}>
+                    <td className={`px-4 ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
                       <div className="flex items-center gap-2">
                         <SeverityBadge severity={asset.riskLevel as Severity} compact />
-                        <span className="font-mono-tech text-[11px] text-[#94A3B8]">
+                        <span className="font-mono-tech text-xs font-semibold text-[#A8B5C7] tabular-nums">
                           {asset.riskScore}
                         </span>
                       </div>
                     </td>
-                    <td className={`px-4 text-[11px] text-[#94A3B8] ${compactTables ? 'py-2' : 'py-3'}`}>
+                    <td className={`px-4 text-xs text-[#A8B5C7] ${compactTables ? 'py-2.5' : 'py-3.5'}`}>
                       <div>{formatRelativeTime(asset.lastSeen)}</div>
-                      <div className="text-[10px] opacity-75">
+                      <div className="text-[11px] text-[#75869B]">
                         First: {new Date(asset.firstDiscovered).toLocaleDateString()}
                       </div>
                     </td>
@@ -260,16 +346,16 @@ export const AssetsPage: React.FC = () => {
           </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between border-t border-[#202C3C] bg-[#0B101A] px-4 py-2.5 text-xs text-[#94A3B8]">
+          <div className="flex items-center justify-between border-t border-[#1B293A] bg-[#0C121D] px-4 py-3 text-xs text-[#A8B5C7]">
             <span>
               Page {page} of {totalPages} ({filteredAssets.length} hosts)
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-[#202C3C] bg-[#101722] p-1 hover:text-[#F1F5F9] disabled:opacity-40"
+                className="rounded-lg border border-[#253244] bg-[#111A27] p-1.5 hover:text-[#F1F5F9] disabled:opacity-40"
                 aria-label="Previous page"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -278,7 +364,7 @@ export const AssetsPage: React.FC = () => {
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded border border-[#202C3C] bg-[#101722] p-1 hover:text-[#F1F5F9] disabled:opacity-40"
+                className="rounded-lg border border-[#253244] bg-[#111A27] p-1.5 hover:text-[#F1F5F9] disabled:opacity-40"
                 aria-label="Next page"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -291,22 +377,22 @@ export const AssetsPage: React.FC = () => {
       {/* Asset Details Slide-Over Drawer */}
       {selectedAsset && (
         <div
-          className="fixed inset-0 z-40 flex justify-end bg-black/65"
+          className="fixed inset-0 z-40 flex justify-end bg-black/70 backdrop-blur-[2px]"
           onClick={() => setSelectedAsset(null)}
         >
           <div
-            className="flex h-full w-full max-w-xl flex-col border-l border-[#202C3C] bg-[#0B101A] shadow-2xl"
+            className="flex h-full w-full max-w-xl flex-col border-l border-[#253244] bg-[#0C121D] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between border-b border-[#202C3C] px-5 py-4">
+            <div className="flex items-start justify-between border-b border-[#1B293A] px-6 py-4">
               <div>
                 <div className="flex items-center gap-2.5">
-                  <h2 className="font-mono-tech text-base font-semibold text-[#F1F5F9]">
+                  <h2 className="font-mono-tech text-lg font-bold text-[#F1F5F9]">
                     {selectedAsset.ip}
                   </h2>
                   <SeverityBadge severity={selectedAsset.riskLevel} />
                 </div>
-                <div className="mt-0.5 text-xs text-[#94A3B8]">
+                <div className="mt-1 text-[13px] text-[#A8B5C7]">
                   {selectedAsset.hostname ?? 'No PTR hostname'} ·{' '}
                   {CATEGORY_LABELS[selectedAsset.category]}
                 </div>
@@ -314,41 +400,41 @@ export const AssetsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedAsset(null)}
-                className="rounded p-1 text-[#94A3B8] hover:bg-[#151E2B] hover:text-[#F1F5F9]"
+                className="rounded-lg p-1.5 text-[#A8B5C7] hover:bg-[#162130] hover:text-[#F1F5F9]"
                 aria-label="Close asset drawer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
+            <div className="flex-1 space-y-5 overflow-y-auto p-6 text-[13px]">
               {/* Metadata Grid */}
-              <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#202C3C] bg-[#101722] p-3.5">
+              <div className="grid grid-cols-2 gap-3.5 rounded-xl border border-[#253244] bg-[#111A27] p-4">
                 <div>
-                  <div className="text-[10px] uppercase text-[#94A3B8]">OS Fingerprint</div>
-                  <div className="mt-0.5 font-medium text-[#F1F5F9]">
+                  <div className="text-[11px] font-medium uppercase text-[#75869B]">OS Fingerprint</div>
+                  <div className="mt-1 font-medium text-[#F1F5F9]">
                     {selectedAsset.osName ?? 'Unknown / Not scanned with -O'}
                     {selectedAsset.osAccuracy ? ` (${selectedAsset.osAccuracy}%)` : ''}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase text-[#94A3B8]">MAC / Vendor</div>
-                  <div className="font-mono-tech mt-0.5 text-[#F1F5F9]">
+                  <div className="text-[11px] font-medium uppercase text-[#75869B]">MAC / Vendor</div>
+                  <div className="font-mono-tech mt-1 text-[#F1F5F9]">
                     {selectedAsset.macAddress ?? 'Unavailable'}
                   </div>
-                  <div className="text-[11px] text-[#94A3B8]">
+                  <div className="text-xs text-[#75869B]">
                     {selectedAsset.vendor ?? 'Vendor unknown'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase text-[#94A3B8]">First Discovered</div>
-                  <div className="mt-0.5 text-[#F1F5F9]">
+                  <div className="text-[11px] font-medium uppercase text-[#75869B]">First Discovered</div>
+                  <div className="mt-1 text-xs text-[#F1F5F9]">
                     {new Date(selectedAsset.firstDiscovered).toLocaleString()}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase text-[#94A3B8]">Last Seen</div>
-                  <div className="mt-0.5 text-[#F1F5F9]">
+                  <div className="text-[11px] font-medium uppercase text-[#75869B]">Last Seen</div>
+                  <div className="mt-1 text-xs text-[#F1F5F9]">
                     {new Date(selectedAsset.lastSeen).toLocaleString()}
                   </div>
                 </div>
@@ -356,36 +442,36 @@ export const AssetsPage: React.FC = () => {
 
               {/* Observed Services */}
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#A8B5C7]">
                   Observed Ports &amp; Services ({selectedAsset.services.length})
                 </h3>
                 {selectedAsset.services.length === 0 ? (
-                  <div className="rounded border border-[#202C3C] bg-[#101722] p-3 text-[#94A3B8]">
+                  <div className="rounded-xl border border-[#253244] bg-[#111A27] p-4 text-xs text-[#75869B]">
                     No open ports observed on this host.
                   </div>
                 ) : (
-                  <div className="overflow-hidden rounded-lg border border-[#202C3C] bg-[#101722]">
+                  <div className="overflow-hidden rounded-xl border border-[#253244] bg-[#111A27]">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[#202C3C] text-[10px] uppercase text-[#94A3B8]">
-                          <th className="px-3 py-2">Port</th>
-                          <th className="px-3 py-2">Service</th>
-                          <th className="px-3 py-2">Product / Version</th>
+                        <tr className="border-b border-[#1B293A] text-[11px] uppercase text-[#75869B]">
+                          <th className="px-3.5 py-2.5">Port</th>
+                          <th className="px-3.5 py-2.5">Service</th>
+                          <th className="px-3.5 py-2.5">Product / Version</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#202C3C]/70">
+                      <tbody className="divide-y divide-[#1B293A]">
                         {selectedAsset.services.map((svc) => (
                           <tr key={`${svc.protocol}-${svc.port}`}>
-                            <td className="font-mono-tech px-3 py-2 font-medium text-[#14B8A6]">
+                            <td className="font-mono-tech px-3.5 py-2.5 font-semibold text-[#14B8A6]">
                               {svc.port}/{svc.protocol}
                             </td>
-                            <td className="px-3 py-2 text-[#F1F5F9]">{svc.service}</td>
-                            <td className="px-3 py-2 text-[#94A3B8]">
+                            <td className="px-3.5 py-2.5 font-medium text-[#F1F5F9]">{svc.service}</td>
+                            <td className="px-3.5 py-2.5 text-[#A8B5C7]">
                               {svc.product || svc.version
                                 ? `${svc.product ?? ''} ${svc.version ?? ''}`.trim()
                                 : 'Banner unavailable'}
                               {svc.extrainfo && (
-                                <div className="text-[10px] text-[#EAB308]">
+                                <div className="mt-0.5 text-[11px] text-[#EAB308]">
                                   {svc.extrainfo}
                                 </div>
                               )}
@@ -400,12 +486,12 @@ export const AssetsPage: React.FC = () => {
 
               {/* Security Findings */}
               <div>
-                <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
-                  <ShieldAlert className="h-3.5 w-3.5 text-[#F97316]" />
+                <h3 className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#A8B5C7]">
+                  <ShieldAlert className="h-4 w-4 text-[#F97316]" />
                   Security Findings ({selectedAssetFindings.length})
                 </h3>
                 {selectedAssetFindings.length === 0 ? (
-                  <div className="rounded border border-[#202C3C] bg-[#101722] p-3 text-[#94A3B8]">
+                  <div className="rounded-xl border border-[#253244] bg-[#111A27] p-4 text-xs text-[#75869B]">
                     No security findings recorded for this host.
                   </div>
                 ) : (
@@ -413,22 +499,22 @@ export const AssetsPage: React.FC = () => {
                     {selectedAssetFindings.map((f) => (
                       <div
                         key={f.id}
-                        className="rounded-lg border border-[#202C3C] bg-[#101722] p-3"
+                        className="rounded-xl border border-[#253244] bg-[#111A27] p-4"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#F1F5F9]">{f.title}</span>
+                          <span className="text-[13px] font-semibold text-[#F1F5F9]">{f.title}</span>
                           <SeverityBadge severity={f.severity} compact />
                         </div>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <div className="mt-2 flex flex-wrap gap-1.5">
                           <ClassificationBadge classification={f.classification} />
-                          <span className="font-mono-tech rounded border border-[#202C3C] bg-[#0B101A] px-1.5 py-0.5 text-[10px] text-[#94A3B8]">
+                          <span className="font-mono-tech rounded border border-[#253244] bg-[#0C121D] px-2 py-0.5 text-[11px] text-[#A8B5C7]">
                             {f.ruleId}
                           </span>
                         </div>
-                        <p className="mt-2 text-[11px] text-[#94A3B8]">
+                        <p className="mt-2.5 text-xs text-[#A8B5C7]">
                           <strong className="text-[#F1F5F9]">Evidence:</strong> {f.evidence}
                         </p>
-                        <p className="mt-1 text-[11px] text-[#14B8A6]">
+                        <p className="mt-1.5 text-xs text-[#2DD4BF]">
                           <strong>Recommended Action:</strong> {f.remediation}
                         </p>
                       </div>
@@ -440,18 +526,18 @@ export const AssetsPage: React.FC = () => {
               {/* Scan History Snapshots */}
               {selectedAsset.scanHistory.length > 0 && (
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#94A3B8]">
+                  <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#A8B5C7]">
                     Scan History Snapshots
                   </h3>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     {selectedAsset.scanHistory.map((snap) => (
                       <div
                         key={snap.scanId}
-                        className="flex items-center justify-between rounded border border-[#202C3C] bg-[#101722] px-3 py-2 text-[11px]"
+                        className="flex items-center justify-between rounded-xl border border-[#253244] bg-[#111A27] px-4 py-2.5 text-xs"
                       >
                         <div>
-                          <div className="font-mono-tech text-[#F1F5F9]">{snap.scanId}</div>
-                          <div className="text-[#94A3B8]">
+                          <div className="font-mono-tech font-medium text-[#F1F5F9]">{snap.scanId}</div>
+                          <div className="text-[#A8B5C7]">
                             Ports: {snap.openPorts.join(', ') || 'None'}
                           </div>
                         </div>

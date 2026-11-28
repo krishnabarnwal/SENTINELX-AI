@@ -7,7 +7,14 @@ export type EvidenceClassification =
   | 'verified_vulnerability'
   | 'insufficient_evidence';
 
-export type FindingStatus = 'open' | 'acknowledged' | 'remediated' | 'false_positive';
+export type FindingStatus =
+  | 'open'
+  | 'under_review'
+  | 'remediation_planned'
+  | 'acknowledged'
+  | 'remediated'
+  | 'accepted_risk'
+  | 'false_positive';
 
 export type AssetCategory =
   | 'gateway'
@@ -91,6 +98,9 @@ export interface Finding {
   detectedAt: string;
   firstSeen?: string | null;
   lastSeen?: string | null;
+  analystNotes?: string | null;
+  verificationEvidence?: string | null;
+  statusUpdatedAt?: string | null;
   references?: string[];
   ruleId: string;
 }

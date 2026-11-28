@@ -1,11 +1,16 @@
 import React, { useMemo } from 'react';
 import { Download, FileSpreadsheet, Printer } from 'lucide-react';
-import { useActiveDataset } from '@/store/useAppStore';
-import { deriveDashboardMetrics, SEVERITY_ORDER } from '@/lib/metrics';
-import { SeverityBadge } from '@/components/ui/Badges';
+import { useActiveDataset, useAppStore } from '@/store/useAppStore';
+import { deriveDashboardMetrics, selectAssessmentContext, SEVERITY_ORDER } from '@/lib/metrics';
+import { SentinelLogo } from '@/components/ui/SentinelLogo';
 
 export const ReportsPage: React.FC = () => {
-  const { isDemo, assets, findings, scans } = useActiveDataset();
+  const { isDemo, assets: allAssets, findings: allFindings, scans: allScans } = useActiveDataset();
+  const selectedScanContextId = useAppStore((s) => s.selectedScanContextId);
+  const { activeScan: latestScan, assets, findings, scans } = useMemo(
+    () => selectAssessmentContext(allAssets, allFindings, allScans, selectedScanContextId),
+    [allAssets, allFindings, allScans, selectedScanContextId],
+  );
   const metrics = useMemo(
     () => deriveDashboardMetrics(assets, findings, scans),
     [assets, findings, scans],
@@ -19,8 +24,6 @@ export const ReportsPage: React.FC = () => {
       }),
     [findings],
   );
-
-  const latestScan = scans[scans.length - 1] ?? null;
 
   const exportJson = () => {
     const payload = {
@@ -94,129 +97,180 @@ export const ReportsPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const severityBadgeDocClass = (sev: string) => {
+    switch (sev) {
+      case 'critical':
+        return 'border-red-600 bg-red-50 text-red-800';
+      case 'high':
+        return 'border-orange-600 bg-orange-50 text-orange-800';
+      case 'medium':
+        return 'border-amber-600 bg-amber-50 text-amber-800';
+      case 'low':
+        return 'border-emerald-600 bg-emerald-50 text-emerald-800';
+      default:
+        return 'border-blue-600 bg-blue-50 text-blue-800';
+    }
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Export Toolbar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#F1F5F9]">
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#F1F5F9] sm:text-[28px]">
             Security Assessment Report
           </h1>
-          <p className="text-xs text-[#94A3B8]">
-            Export structured findings in JSON/CSV or print a formal PDF assessment report.
+          <p className="mt-1 text-sm text-[#A8B5C7]">
+            Formal document preview — export machine-readable JSON/CSV or print directly to PDF.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={exportJson}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#202C3C] bg-[#101722] px-3 py-2 text-xs font-medium text-[#F1F5F9] hover:border-[#2E3E54]"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130]"
           >
-            <Download className="h-3.5 w-3.5 text-[#3B82F6]" />
+            <Download className="h-4 w-4 text-[#60A5FA]" />
             Export JSON
           </button>
           <button
             type="button"
             onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[#202C3C] bg-[#101722] px-3 py-2 text-xs font-medium text-[#F1F5F9] hover:border-[#2E3E54]"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130]"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#14B8A6]" />
+            <FileSpreadsheet className="h-4 w-4 text-[#14B8A6]" />
             Export CSV
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#14B8A6] px-3.5 py-2 text-xs font-semibold text-[#080C14] hover:bg-[#2DD4BF]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#14B8A6] px-4 py-2 text-[13px] font-semibold text-[#080D16] transition-colors hover:bg-[#2DD4BF]"
           >
-            <Printer className="h-3.5 w-3.5" />
+            <Printer className="h-4 w-4" />
             Print / Save PDF
           </button>
         </div>
       </div>
 
-      {/* Printable Report Document */}
-      <article className="print-only-light space-y-6 rounded-lg border border-[#202C3C] bg-[#101722] p-6 text-xs">
-        {/* Title Banner */}
-        <header className="border-b border-[#202C3C] pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-widest text-[#14B8A6]">
-                SentinelX AI · Network Security Assessment Report
+      {/* Document Sheet Preview */}
+      <article className="print-only-light mx-auto max-w-5xl space-y-7 rounded-xl border border-slate-300 bg-white p-6 text-slate-900 shadow-2xl sm:p-10">
+        {/* Title Header */}
+        <header className="border-b-2 border-slate-200 pb-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <SentinelLogo size={36} className="no-print shrink-0" />
+              <div>
+                <div className="text-xs font-bold uppercase tracking-widest text-teal-700">
+                  SentinelX AI · Network Security Assessment
+                </div>
+                <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+                  {latestScan?.name ?? 'Authorized Lab Network Assessment'}
+                </h2>
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Generated: {new Date().toLocaleString()} · Environment:{' '}
+                  <strong>{isDemo ? 'Demonstration Dataset' : 'Live Lab Scan Results'}</strong>
+                  {latestScan ? ` · Scan ID: ${latestScan.id}` : ''}
+                </p>
               </div>
-              <h2 className="mt-1 text-xl font-bold">
-                {latestScan?.name ?? 'Authorized Lab Network Assessment'}
-              </h2>
-              <p className="mt-1 text-[#94A3B8]">
-                Generated: {new Date().toLocaleString()} · Data Source:{' '}
-                {isDemo ? 'Demonstration Dataset' : 'Live Lab Scan Results'}
-              </p>
             </div>
-            <div className="rounded border border-[#202C3C] px-3 py-2 text-right">
-              <div className="text-[10px] uppercase text-[#94A3B8]">
-                Posture Score
+
+            <div className="rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-right">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Posture Heuristic
               </div>
-              <div className="font-mono-tech text-xl font-bold text-[#14B8A6]">
-                {metrics.postureScore}/100
+              <div className="font-mono-tech text-2xl font-bold text-slate-900">
+                {metrics.postureScore}
+                <span className="text-sm font-normal text-slate-500"> / 100</span>
               </div>
             </div>
           </div>
         </header>
 
         {/* Executive Summary & Scope */}
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded border border-[#202C3C] p-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#14B8A6]">
+        <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-teal-800">
               1. Executive Summary
             </h3>
-            <p className="leading-relaxed text-[#94A3B8]">
-              This assessment evaluated <strong className="text-[#F1F5F9]">{metrics.totalAssets}</strong> discovered hosts and{' '}
-              <strong className="text-[#F1F5F9]">{metrics.totalOpenPorts}</strong> open ports. A total of{' '}
-              <strong className="text-[#F1F5F9]">{metrics.openFindingsCount}</strong> active findings were identified:{' '}
-              {metrics.criticalCount} Critical, {metrics.highCount} High, {metrics.mediumCount} Medium, and {metrics.lowCount} Low.
+            <p className="text-[13px] leading-relaxed text-slate-700">
+              This assessment evaluated <strong>{metrics.totalAssets}</strong> discovered hosts and{' '}
+              <strong>{metrics.totalOpenPorts}</strong> open ports. A total of{' '}
+              <strong>{metrics.openFindingsCount}</strong> active findings were recorded:{' '}
+              <strong>{metrics.criticalCount} Critical</strong>,{' '}
+              <strong>{metrics.highCount} High</strong>,{' '}
+              <strong>{metrics.mediumCount} Medium</strong>, and{' '}
+              <strong>{metrics.lowCount} Low</strong>.
             </p>
           </div>
-          <div className="rounded border border-[#202C3C] p-4">
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#14B8A6]">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-teal-800">
               2. Scope &amp; Methodology
             </h3>
-            <p className="leading-relaxed text-[#94A3B8]">
-              Target scope: <code className="font-mono-tech">{latestScan?.target ?? 'Authorized Lab'}</code>.
-              Methodology uses controlled Nmap host discovery, port scanning, and service banner enumeration (<code className="font-mono-tech">-sV</code>) followed by deterministic risk rules.
+            <p className="text-[13px] leading-relaxed text-slate-700">
+              Target scope:{' '}
+              <code className="font-mono-tech rounded bg-slate-200 px-1.5 py-0.5 text-xs text-slate-900">
+                {latestScan?.target ?? 'Authorized Lab'}
+              </code>
+              . Methodology applies controlled Nmap host discovery, port scanning, and service banner enumeration (<code className="font-mono-tech text-xs">-sV</code>) followed by deterministic risk rules.
             </p>
+          </div>
+        </section>
+
+        {/* Severity Summary Row */}
+        <section>
+          <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-teal-800">
+            3. Severity Distribution
+          </h3>
+          <div className="grid grid-cols-5 gap-2.5 text-center">
+            {metrics.severityDistribution.map((item) => (
+              <div
+                key={item.severity}
+                className="rounded-lg border border-slate-200 bg-slate-50 py-2.5"
+              >
+                <div className="font-mono-tech text-lg font-bold text-slate-900">
+                  {item.count}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                  {item.label}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
         {/* Asset Inventory Summary */}
         <section>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#14B8A6]">
-            3. Discovered Asset Inventory &amp; Open Services
+          <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-teal-800">
+            4. Discovered Asset Inventory &amp; Open Services
           </h3>
-          <div className="overflow-x-auto rounded border border-[#202C3C]">
-            <table className="w-full text-left text-[11px]">
+          <div className="overflow-x-auto rounded-lg border border-slate-300">
+            <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[#202C3C] text-[#94A3B8]">
-                  <th className="px-3 py-2">IP Address</th>
-                  <th className="px-3 py-2">Hostname</th>
-                  <th className="px-3 py-2">Operating System</th>
-                  <th className="px-3 py-2">Open Ports / Services</th>
-                  <th className="px-3 py-2">Risk</th>
+                <tr className="border-b border-slate-300 bg-slate-100 text-[11px] font-semibold uppercase text-slate-700">
+                  <th className="px-3 py-2.5">IP Address</th>
+                  <th className="px-3 py-2.5">Hostname</th>
+                  <th className="px-3 py-2.5">Operating System</th>
+                  <th className="px-3 py-2.5">Open Ports / Services</th>
+                  <th className="px-3 py-2.5 text-right">Risk</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#202C3C]/70">
+              <tbody className="divide-y divide-slate-200">
                 {assets.map((a) => (
-                  <tr key={a.id}>
-                    <td className="font-mono-tech px-3 py-2 font-medium">
+                  <tr key={a.id} className="break-inside-avoid">
+                    <td className="font-mono-tech px-3 py-2 font-semibold text-slate-900">
                       {a.ip}
                     </td>
-                    <td className="px-3 py-2">{a.hostname ?? 'Unknown'}</td>
-                    <td className="px-3 py-2 text-[#94A3B8]">
+                    <td className="px-3 py-2 text-slate-800">{a.hostname ?? 'Unknown'}</td>
+                    <td className="px-3 py-2 text-slate-600">
                       {a.osName ?? 'Unknown'}
                     </td>
-                    <td className="font-mono-tech px-3 py-2">
+                    <td className="font-mono-tech px-3 py-2 text-slate-800">
                       {a.services.map((s) => `${s.port}/${s.service}`).join(', ') || 'None'}
                     </td>
-                    <td className="px-3 py-2 uppercase">{a.riskLevel}</td>
+                    <td className="px-3 py-2 text-right font-semibold uppercase text-slate-900">
+                      {a.riskLevel}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -226,29 +280,35 @@ export const ReportsPage: React.FC = () => {
 
         {/* Findings & Remediation Plan */}
         <section>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#14B8A6]">
-            4. Prioritized Findings &amp; Remediation Plan
+          <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-teal-800">
+            5. Prioritized Findings &amp; Remediation Plan
           </h3>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {orderedFindings.map((f) => (
               <div
                 key={f.id}
-                className="rounded border border-[#202C3C] p-3"
+                className="break-inside-avoid rounded-lg border border-slate-300 bg-white p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">
+                  <span className="text-[13px] font-bold text-slate-900">
                     P{f.remediationPriority} · {f.title}
                   </span>
-                  <SeverityBadge severity={f.severity} compact />
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${severityBadgeDocClass(
+                      f.severity,
+                    )}`}
+                  >
+                    {f.severity}
+                  </span>
                 </div>
-                <div className="mt-1 font-mono-tech text-[11px] text-[#94A3B8]">
+                <div className="mt-1 font-mono-tech text-[11px] text-slate-600">
                   Target: {f.assetIp}
-                  {f.port ? `:${f.port}` : ''} · Classification: {f.classification}
+                  {f.port ? `:${f.port}` : ''} · Classification: {f.classification} · Status: {f.status}
                 </div>
-                <p className="mt-1.5 text-[11px] text-[#94A3B8]">
+                <p className="mt-2 text-xs text-slate-700">
                   <strong>Evidence:</strong> {f.evidence}
                 </p>
-                <p className="mt-1 text-[11px]">
+                <p className="mt-1 text-xs text-slate-900">
                   <strong>Remediation:</strong> {f.remediation}
                 </p>
               </div>
@@ -257,9 +317,9 @@ export const ReportsPage: React.FC = () => {
         </section>
 
         {/* Limitations */}
-        <section className="rounded border border-[#202C3C] p-4 text-[11px] text-[#94A3B8]">
-          <strong className="text-[#F1F5F9]">5. Assessment Limitations:</strong>{' '}
-          Passive or unauthenticated Nmap service enumeration identifies exposed ports and version banners; it does not perform intrusive exploitation or credentialed configuration audits. Unverified version matches require manual patch-level verification.
+        <section className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
+          <strong className="text-slate-900">6. Assessment Limitations:</strong>{' '}
+          Passive or unauthenticated Nmap service enumeration identifies exposed ports and version banners; it does not perform intrusive exploitation or credentialed configuration audits. Unverified version matches require independent patch-level verification, and the posture score is an internal heuristic rather than a certified rating.
         </section>
       </article>
     </div>

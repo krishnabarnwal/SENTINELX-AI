@@ -49,7 +49,12 @@ interface AppState {
   setCompactTables: (compact: boolean) => void;
   setSelectedScanContextId: (scanId: string) => void;
 
-  updateFindingStatus: (findingId: string, status: FindingStatus) => void;
+  updateFindingStatus: (
+    findingId: string,
+    status: FindingStatus,
+    analystNotes?: string | null,
+    verificationEvidence?: string | null,
+  ) => void;
   setSystemStatus: (partial: Partial<SystemStatus>) => void;
   setLiveData: (payload: {
     assets: Asset[];
@@ -124,7 +129,7 @@ export const useAppStore = create<AppState>((set) => ({
     nmapAvailable: false,
     nmapVersion: null,
     aiAvailable: false,
-    aiModel: 'gemini-2.5-flash',
+    aiModel: 'gemini-3.1-flash-lite',
     authorizedTargets: ['127.0.0.1', 'localhost', '192.168.56.0/24', '10.10.0.0/24'],
     environment: 'demo',
   },
@@ -145,20 +150,23 @@ export const useAppStore = create<AppState>((set) => ({
   setCompactTables: (compactTables) => set({ compactTables }),
   setSelectedScanContextId: (selectedScanContextId) => set({ selectedScanContextId }),
 
-  updateFindingStatus: (findingId, status) =>
+  updateFindingStatus: (findingId, status, analystNotes, verificationEvidence) =>
     set((s) => {
+      const nowIso = new Date().toISOString();
+      const applyUpdate = (f: Finding): Finding =>
+        f.id === findingId
+          ? {
+              ...f,
+              status,
+              statusUpdatedAt: nowIso,
+              ...(analystNotes !== undefined ? { analystNotes } : {}),
+              ...(verificationEvidence !== undefined ? { verificationEvidence } : {}),
+            }
+          : f;
       if (s.mode === 'demo') {
-        return {
-          demoFindings: s.demoFindings.map((f) =>
-            f.id === findingId ? { ...f, status } : f,
-          ),
-        };
+        return { demoFindings: s.demoFindings.map(applyUpdate) };
       }
-      return {
-        liveFindings: s.liveFindings.map((f) =>
-          f.id === findingId ? { ...f, status } : f,
-        ),
-      };
+      return { liveFindings: s.liveFindings.map(applyUpdate) };
     }),
 
   setSystemStatus: (partial) =>
@@ -181,7 +189,10 @@ export const useAppStore = create<AppState>((set) => ({
         existingAssetsMap.set(a.ip, a);
       }
       const mergedAssets = Array.from(existingAssetsMap.values());
-      const otherFindings = s.liveFindings.filter((f) => f.scanId !== scan.id);
+      const incomingIds = new Set(findings.map((f) => f.id));
+      const otherFindings = s.liveFindings.filter(
+        (f) => !incomingIds.has(f.id) && f.scanId !== scan.id,
+      );
       const mergedFindings = [...findings, ...otherFindings];
       const otherScans = s.liveScans.filter((sc) => sc.id !== scan.id);
       const mergedScans = [...otherScans, scan];

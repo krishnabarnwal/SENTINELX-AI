@@ -9,7 +9,15 @@ EvidenceClassification = Literal[
     "verified_vulnerability",
     "insufficient_evidence",
 ]
-FindingStatus = Literal["open", "acknowledged", "remediated", "false_positive"]
+FindingStatus = Literal[
+    "open",
+    "under_review",
+    "remediation_planned",
+    "acknowledged",
+    "remediated",
+    "accepted_risk",
+    "false_positive",
+]
 AssetCategory = Literal[
     "gateway",
     "server",
@@ -92,8 +100,12 @@ class Finding(BaseModel):
     detectedAt: str
     firstSeen: Optional[str] = None
     lastSeen: Optional[str] = None
+    analystNotes: Optional[str] = None
+    verificationEvidence: Optional[str] = None
+    statusUpdatedAt: Optional[str] = None
     references: list[str] = Field(default_factory=list)
     ruleId: str
+    occurrenceCount: int = 1
 
 
 class ScanRecord(BaseModel):
@@ -142,6 +154,8 @@ class ImportXmlRequest(BaseModel):
 
 class UpdateFindingStatusRequest(BaseModel):
     status: FindingStatus
+    analystNotes: Optional[str] = None
+    verificationEvidence: Optional[str] = None
 
 
 class UpdateAuthorizedTargetsRequest(BaseModel):
