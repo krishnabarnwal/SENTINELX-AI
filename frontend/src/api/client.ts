@@ -1,3 +1,4 @@
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
 import type {
   Asset,
   Finding,
@@ -21,6 +22,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (IS_PUBLIC_DEMO) {
+    throw new ApiError(
+      403,
+      'Network requests are disabled in public demo mode. Live scanning and backend telemetry require a private local installation.',
+    );
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
@@ -127,11 +135,25 @@ export const apiClient = {
       },
     ),
 
-  updateFindingStatus: (findingId: string, status: FindingStatus) =>
+  updateFindingStatus: (
+    findingId: string,
+    status: FindingStatus,
+    analystNotes?: string | null,
+    verificationEvidence?: string | null,
+  ) =>
     request<Finding>(`/findings/${encodeURIComponent(findingId)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, analystNotes, verificationEvidence }),
     }),
+
+  verifyDiagnostics: () =>
+    request<{
+      fastapi: { status: string; detail: string };
+      nmap: { status: string; detail: string };
+      mongodb: { status: string; detail: string };
+      gemini: { status: string; detail: string; model?: string };
+      nvd: { status: string; detail: string };
+    }>('/diagnostics/verify', { method: 'POST' }),
 
   updateAuthorizedTargets: (targets: string[]) =>
     request<{ authorizedTargets: string[] }>('/settings/authorized-targets', {

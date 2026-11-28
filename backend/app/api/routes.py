@@ -9,7 +9,7 @@ from app.models.schemas import (
     UpdateFindingStatusRequest,
     ValidateTargetRequest,
 )
-from app.services.ai_analyst import analyze_security_question
+from app.services.ai_analyst import analyze_security_question, test_gemini_connection
 from app.services.scanner_service import scanner_service
 from app.services.security_controls import validate_and_authorize_target
 from app.services.storage import storage
@@ -112,10 +112,42 @@ def import_nmap_xml(req: ImportXmlRequest):
 
 @router.patch("/findings/{finding_id}/status")
 def update_finding_status(finding_id: str, req: UpdateFindingStatusRequest):
-    updated = storage.update_finding_status(finding_id, req.status)
+    updated = storage.update_finding_status(
+        finding_id=finding_id,
+        status=req.status,
+        analyst_notes=req.analystNotes,
+        verification_evidence=req.verificationEvidence,
+    )
     if not updated:
         raise HTTPException(status_code=404, detail="Finding not found.")
     return updated.model_dump()
+
+
+@router.post("/diagnostics/verify")
+def verify_live_integrations():
+    """On-demand diagnostic check for Nmap, MongoDB, Gemini API, and NVD API."""
+    from app.services.nvd_provider import check_nvd_connectivity
+
+    nmap_ok, nmap_ver = scanner_service.detect_nmap()
+    nvd_ok = check_nvd_connectivity()
+    gemini_diag = test_gemini_connection()
+
+    return {
+        "fastapi": {"status": "operational", "detail": "FastAPI backend responding on 127.0.0.1:8000"},
+        "nmap": {
+            "status": "operational" if nmap_ok else "unavailable",
+            "detail": nmap_ver or "Nmap binary not detected on PATH",
+        },
+        "mongodb": {
+            "status": "operational" if storage.database_connected else "degraded",
+            "detail": storage.database_type,
+        },
+        "gemini": gemini_diag,
+        "nvd": {
+            "status": "operational" if nvd_ok else "unavailable",
+            "detail": "NIST NVD API v2 reachable" if nvd_ok else "NIST NVD API unreachable (offline/cached mode)",
+        },
+    }
 
 
 @router.put("/settings/authorized-targets")

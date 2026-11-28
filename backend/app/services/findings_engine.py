@@ -1,7 +1,13 @@
-import uuid
+import hashlib
 from datetime import datetime, timezone
 from typing import Protocol
 from app.models.schemas import Asset, Finding, Severity
+
+
+def _make_finding_id(asset_id: str, protocol: str | None, port: int | None, rule_id: str, cve_id: str | None) -> str:
+    """Deterministic finding ID: stable across repeated scans of the same vulnerability."""
+    key = f"{asset_id}:{protocol or ''}:{port or ''}:{rule_id}:{cve_id or ''}"
+    return "find-" + hashlib.sha1(key.encode()).hexdigest()[:12]
 
 
 class AdvisoryProvider(Protocol):
@@ -21,7 +27,7 @@ class NullAdvisoryProvider:
 def compute_posture_score(findings: list[Finding], asset_count: int) -> int:
     if asset_count == 0:
         return 100
-    active = [f for f in findings if f.status in ("open", "acknowledged")]
+    active = [f for f in findings if f.status in ("open", "under_review", "remediation_planned", "acknowledged")]
     penalty = 0.0
     for f in active:
         if f.severity == "critical":
@@ -57,7 +63,7 @@ def evaluate_assets(
         if asset.osName and any(eol in asset.osName.lower() for eol in ("centos 7", "centos linux 7", "windows server 2008", "ubuntu 18.04")):
             asset_findings.append(
                 Finding(
-                    id=f"find-{uuid.uuid4().hex[:8]}",
+                    id=_make_finding_id(asset.id, None, None, "RULE-EOL-OS", None),
                     assetId=asset.id,
                     assetIp=asset.ip,
                     assetHostname=asset.hostname,
@@ -88,7 +94,7 @@ def evaluate_assets(
             if port == 23 or sname == "telnet":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-TELNET-OPEN", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -114,7 +120,7 @@ def evaluate_assets(
             elif port == 2375 or sname == "docker":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-DOCKER-PLAINTEXT", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -140,7 +146,7 @@ def evaluate_assets(
             elif port == 6379 or sname == "redis":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-REDIS-EXPOSED", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -166,7 +172,7 @@ def evaluate_assets(
             elif port == 21 or sname == "ftp":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-FTP-OPEN", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -192,7 +198,7 @@ def evaluate_assets(
             elif port in (3306, 5432, 27017):
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-DB-EXPOSED", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -218,7 +224,7 @@ def evaluate_assets(
             elif port == 5900 or sname == "vnc":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-VNC-EXPOSED", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -244,7 +250,7 @@ def evaluate_assets(
             elif port == 445 or sname == "microsoft-ds":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-SMB-EXPOSED", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -270,7 +276,7 @@ def evaluate_assets(
             elif port == 3389 or sname == "ms-wbt-server":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-RDP-EXPOSED", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -296,7 +302,7 @@ def evaluate_assets(
             elif port in (80, 8080, 8000) and "http" in sname:
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-HTTP-CLEAR", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -322,7 +328,7 @@ def evaluate_assets(
             elif port == 22 or sname == "ssh":
                 asset_findings.append(
                     Finding(
-                        id=f"find-{uuid.uuid4().hex[:8]}",
+                        id=_make_finding_id(asset.id, svc.protocol, port, "RULE-SSH-INFO", None),
                         assetId=asset.id,
                         assetIp=asset.ip,
                         assetHostname=asset.hostname,
@@ -366,7 +372,7 @@ def evaluate_assets(
                             sev = "low"
                     asset_findings.append(
                         Finding(
-                            id=f"find-{uuid.uuid4().hex[:8]}",
+                            id=_make_finding_id(asset.id, svc.protocol, port, f"RULE-NVD-{cve_id}", cve_id),
                             assetId=asset.id,
                             assetIp=asset.ip,
                             assetHostname=asset.hostname,
@@ -414,9 +420,19 @@ def evaluate_assets(
 
         all_findings.extend(asset_findings)
 
+    # Loopback scope guard: loopback services are not externally reachable
+    for f in all_findings:
+        if f.assetIp in ("127.0.0.1", "::1"):
+            if not f.title.startswith("Loopback:"):
+                f.title = f"Loopback: {f.title}"
+            if f.severity != "info":
+                f.confidence = "low"
+            if "loopback" not in f.impact.lower():
+                f.impact = f"{f.impact} (Observed on loopback interface {f.assetIp}; External network reachability has not been verified.)"
+
     # Sort findings by severity & priority and re-number remediationPriority
     sev_order = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
-    all_findings.sort(key=lambda f: (-sev_order[f.severity], f.assetIp, f.port or 0))
+    all_findings.sort(key=lambda f: (-sev_order[f.severity], f.assetIp, f.port or 0, f.ruleId))
     for idx, f in enumerate(all_findings, start=1):
         f.remediationPriority = idx
 

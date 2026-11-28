@@ -1,5 +1,5 @@
+import hashlib
 import ipaddress
-import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from app.models.schemas import Asset, AssetCategory, AssetScanSnapshot, ServiceRecord
@@ -138,7 +138,9 @@ def parse_nmap_xml(xml_content: str, scan_id: str, timestamp: str | None = None)
                     )
                 )
 
-        asset_id = f"asset-{ip_addr.replace('.', '-')}-{uuid.uuid4().hex[:4]}"
+        # Canonical asset ID: stable per IP within workspace scope, even if MAC is
+        # discovered or omitted in subsequent scans.
+        asset_id = "asset-" + hashlib.sha1(ip_addr.encode()).hexdigest()[:12]
         category = _infer_category(ip_addr, os_name, services)
         assets.append(
             Asset(

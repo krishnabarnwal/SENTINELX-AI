@@ -323,8 +323,10 @@ class TestStorageDeltaTracking:
             id="asset-1", ip="127.0.0.1", subnet="127.0.0.0/8",
             firstDiscovered=t1, lastSeen=t1,
         )
+        # Use SAME finding id on second scan (as deterministic IDs would produce)
+        # to verify firstSeen preservation via upsert.
         finding1 = Finding(
-            id="find-1", assetId="asset-1", assetIp="127.0.0.1", scanId="scan-1",
+            id="find-stable", assetId="asset-1", assetIp="127.0.0.1", scanId="scan-1",
             title="Test", severity="medium", classification="confirmed_observation",
             evidence="ev", impact="imp", remediation="rem",
             detectedAt=t1, ruleId="RULE-TEST",
@@ -340,8 +342,9 @@ class TestStorageDeltaTracking:
             id="asset-1", ip="127.0.0.1", subnet="127.0.0.0/8",
             firstDiscovered=t2, lastSeen=t2,
         )
+        # Same deterministic finding id — different scanId to simulate re-scan
         finding2 = Finding(
-            id="find-2", assetId="asset-1", assetIp="127.0.0.1", scanId="scan-2",
+            id="find-stable", assetId="asset-1", assetIp="127.0.0.1", scanId="scan-2",
             title="Test", severity="medium", classification="confirmed_observation",
             evidence="ev", impact="imp", remediation="rem",
             detectedAt=t2, ruleId="RULE-TEST",
@@ -358,7 +361,11 @@ class TestStorageDeltaTracking:
         assert assets[0].firstDiscovered == t1
         assert assets[0].lastSeen == t2
 
-        f2 = next(f for f in findings if f.id == "find-2")
-        assert f2.firstSeen == t1
-        assert f2.lastSeen == t2
+        # With deterministic IDs, same finding id is upserted — only one record
+        assert len(findings) == 1
+        f = findings[0]
+        assert f.id == "find-stable"
+        assert f.firstSeen == t1  # preserved from first scan
+        assert f.lastSeen == t2   # updated on re-scan
+        assert f.occurrenceCount == 2  # incremented on re-scan
 

@@ -4,46 +4,126 @@
 
 > An AI-powered network scanning, service enumeration, vulnerability assessment, and security intelligence platform for authorized lab environments.
 
+## Application Showcase
+
+### Security Command Center
+
+![SentinelX AI Dashboard](docs/screenshots/01-dashboard.jpg)
+
+### Platform Modules
+
+| Authorized Network Scanner | Asset Inventory |
+|---|---|
+| ![Network Scanner](docs/screenshots/02-scanner.jpg) | ![Asset Inventory](docs/screenshots/03-inventory.jpg) |
+
+| Interactive Network Topology | Vulnerability Intelligence |
+|---|---|
+| ![Network Topology](docs/screenshots/04-topology.jpg) | ![Vulnerabilities](docs/screenshots/05-vulnerabilities.jpg) |
+
+| AI Security Analyst | Scan History |
+|---|---|
+| ![AI Analyst](docs/screenshots/06-ai-analyst.jpg) | ![Scan History](docs/screenshots/07-history.jpg) |
+
+| Security Assessment Reports | Platform Settings |
+|---|---|
+| ![Reports](docs/screenshots/08-reports.jpg) | ![Settings](docs/screenshots/10-settings.jpg) |
+
+### Public Demo Edition
+
+![Public Demo](docs/screenshots/09-public-demo.jpg)
+
+The public edition uses simulated network telemetry and deterministic local analysis. Live scanning, private backend access, and external AI requests are disabled.
+
+Real Nmap scanning and Gemini-powered analysis are available through the private local installation for authorized lab environments only.
+
+[![Backend Tests](https://img.shields.io/badge/backend%20tests-72%20passing-22C55E?style=flat-square)](backend/tests/)
+[![Frontend Tests](https://img.shields.io/badge/frontend%20tests-29%20passing-22C55E?style=flat-square)](frontend/src/__tests__/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict%20mode-3B82F6?style=flat-square)](frontend/tsconfig.json)
+
 ---
 
-## Quick Start
+## Two Editions
+
+| | **Public Demo** | **Local Edition** |
+|---|---|---|
+| **Deployment** | Vercel (frontend-only) | Your machine |
+| **Backend** | Not required | FastAPI + MongoDB |
+| **Scanning** | Simulated demo dataset | Real Nmap + Npcap |
+| **AI Analyst** | Deterministic local | Gemini API |
+| **Data** | Synthetic network data | Live scan results |
+
+ðŸ”— **[Live Public Demo â†’](https://sentinelx-ai.vercel.app)** *(uses `VITE_PUBLIC_DEMO=true`)*
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Frontend ["Frontend (React / Vite / Tailwind)"]
+        UI["9 Pages\nDashboard Â· Scanner Â· Assets\nTopology Â· Findings Â· Analyst\nHistory Â· Reports Â· Settings"]
+        Store["Zustand Store\nDemo & Live datasets"]
+        Demo["Demo Dataset\n12 assets Â· 16 findings"]
+    end
+
+    subgraph Backend ["Backend (FastAPI / Python)"]
+        API["REST API\n/api/v1/*"]
+        Scanner["Scanner Service\nNmap subprocess"]
+        Findings["Findings Engine\n11 detection rules"]
+        AI["AI Analyst\nGemini 3.1 Flash Lite"]
+        NVD["NVD Advisory\nCVE enrichment"]
+        DB["MongoDB\n+ JSON fallback"]
+    end
+
+    UI --> Store
+    Store -->|live mode| API
+    API --> Scanner --> Findings --> DB
+    API --> AI --> NVD
+    Store -->|demo mode| Demo
+```
+
+---
+
+## Quick Start â€” Local Installation
 
 ### Prerequisites
 
 | Requirement | Version | Notes |
 |---|---|---|
 | Python | 3.11+ | Backend runtime |
-| Node.js | 20+ | Frontend build toolchain |
-| Nmap | 7.9+ | [nmap.org/download](https://nmap.org/download.html) — install with Npcap on Windows |
-| MongoDB | 6+ | Local instance on `localhost:27017` |
-| Gemini API Key | — | Optional — [aistudio.google.com](https://aistudio.google.com) free tier |
+| Node.js | 18+ | Frontend build toolchain |
+| Nmap | 7.9+ | [nmap.org/download](https://nmap.org/download.html) â€” install with Npcap on Windows |
+| MongoDB | 6+ | Local instance on `localhost:27017` (optional â€” JSON fallback available) |
+| Gemini API Key | â€” | Optional â€” [aistudio.google.com](https://aistudio.google.com) free tier |
 
 ### 1. Configure Environment
 
-```bash
-# Copy the example config
+```powershell
+cd backend
 cp .env.example .env
 ```
 
-Edit `.env`:
+Edit `backend/.env`:
 ```env
 GEMINI_API_KEY=your_key_here    # Required for AI analyst (omit for deterministic fallback)
-NVD_API_KEY=                    # Optional — higher NVD rate limits
+NVD_API_KEY=                    # Optional â€” higher NVD rate limits
 NMAP_BINARY_PATH=nmap           # Or full path: C:\Program Files (x86)\Nmap\nmap.exe
 AUTHORIZED_TARGETS=127.0.0.1,localhost,192.168.56.0/24
+MONGODB_URL=mongodb://localhost:27017
+MONGODB_DB_NAME=sentinelx_ai
 ```
 
-### 2. Backend Setup
+### 2. Backend
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 3. Frontend Setup
+### 3. Frontend
 
 ```powershell
 cd frontend
@@ -55,21 +135,18 @@ Open: **http://localhost:5173**
 
 ---
 
-## Component Status (Verified)
+## Vercel Public Demo Deployment
 
-| Component | Status | Notes |
-|---|---|---|
-| Nmap Detection | ✅ Working | Nmap 7.993 detected via PATH |
-| Backend API | ✅ Working | FastAPI on 127.0.0.1:8000 |
-| MongoDB Persistence | ✅ Working | sentinelx_ai database |
-| Gemini AI Analyst | ✅ Working | gemini-2.5-flash, with deterministic fallback |
-| NVD Advisory Provider | ✅ Working | Live NVD API v2 with 24h cache |
-| XML Import Pipeline | ✅ Working | XXE-protected, size-limited |
-| Security Controls | ✅ Working | Allowlist, injection prevention, public IP rejection |
-| Frontend TypeScript | ✅ 0 errors | Strict mode |
-| Production Build | ✅ Passes | Code-split chunks |
-| Backend Tests | ✅ 64/64 | Full test suite |
-| Frontend Tests | ✅ 2/2 | Metrics unit tests |
+See [`docs/deployment.md`](docs/deployment.md) for the full deployment guide.
+
+**Key settings:**
+
+| Vercel Setting | Value |
+|---|---|
+| Root Directory | `frontend` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| `VITE_PUBLIC_DEMO` | `true` |
 
 ---
 
@@ -89,39 +166,49 @@ Open: **http://localhost:5173**
 
 ---
 
+## Tech Stack
+
+**Frontend:** React 19 Â· TypeScript Â· Vite Â· Tailwind CSS Â· Zustand Â· Recharts Â· React Flow Â· Vitest
+
+**Backend:** Python 3.11 Â· FastAPI Â· Uvicorn Â· Motor (async MongoDB) Â· python-nmap Â· Google Generative AI SDK Â· pytest
+
+**AI:** Gemini 3.1 Flash Lite (via `GEMINI_API_KEY`) with deterministic local fallback
+
+**Data:** MongoDB 6+ with automatic JSON file fallback Â· NVD CVE API v2
+
+---
+
 ## Security Architecture
 
-- **No shell=True subprocess execution** — all Nmap arguments are explicitly constructed
-- **Allowlist enforced server-side** — frontend cannot bypass backend authorization
-- **Public IP rejection** — only RFC1918/loopback targets accepted
-- **CIDR ceiling** — maximum /22 (1024 hosts) per scan
-- **XML XXE protection** — entity declarations rejected before parsing
-- **Request body limit** — 10 MB maximum
-- **Prompt injection resistance** — scan banners treated as untrusted display data
-- **No CVE fabrication** — only real NVD data; NullAdvisoryProvider when offline
-- **Backend binds to 127.0.0.1** — not exposed to public networks
+- **No `shell=True` subprocess execution** â€” Nmap arguments are explicitly constructed as a list
+- **Allowlist enforced server-side** â€” frontend cannot bypass backend authorization
+- **Public IP rejection** â€” only RFC1918/loopback targets accepted
+- **CIDR ceiling** â€” maximum /22 (1024 hosts) per scan
+- **XML XXE protection** â€” entity declarations rejected before parsing
+- **Prompt injection resistance** â€” scan banners treated as untrusted display data
+- **No CVE fabrication** â€” only real NVD data; NullAdvisoryProvider when offline
+- **Backend binds to 127.0.0.1** â€” not exposed to public networks
+- **Test isolation** â€” all pytest tests use a dedicated `sentinelx_ai_test` database
 
 ---
 
 ## Running Tests
 
 ```powershell
-# Backend (64 tests)
+# Backend (72 tests)
 cd backend
-.\.venv\Scripts\python.exe -m pytest tests/ -v
+.\.venv\Scripts\python.exe -m pytest -q
 
-# Frontend (2 tests)
+# Frontend (29 tests)
 cd frontend
 npx vitest run
 ```
 
 ---
 
-## Docker (Optional)
+## Screenshots
 
-```bash
-docker compose up
-```
+> Place screenshots in `docs/screenshots/` â€” see [`docs/screenshots/README.md`](docs/screenshots/README.md).
 
 ---
 
@@ -131,7 +218,7 @@ docker compose up
 
 | Requirement | Implemented Feature |
 |---|---|
-| Nmap scanning | Scanner page — 4 predefined safe profiles with allowlist enforcement |
+| Nmap scanning | Scanner page â€” 4 predefined safe profiles with allowlist enforcement |
 | Host identification | Asset inventory populated from Nmap XML |
 | Open port enumeration | Service records per asset with port/protocol/banner |
 | Service identification | `-sV` service version probe integrated |
@@ -142,3 +229,9 @@ docker compose up
 | Reporting | JSON export, CSV export, print-to-PDF |
 
 See [`docs/academic-demo-guide.md`](docs/academic-demo-guide.md) for the full demonstration walkthrough.
+
+---
+
+## Release Notes
+
+See [`docs/release-checklist.md`](docs/release-checklist.md) before making this repository public.

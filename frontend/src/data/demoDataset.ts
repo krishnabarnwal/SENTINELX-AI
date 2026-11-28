@@ -131,8 +131,8 @@ export const DEMO_SCANS: ScanRecord[] = [
     criticalCount: 2,
     highCount: 4,
     mediumCount: 6,
-    lowCount: 4,
-    postureScore: 67,
+    lowCount: 3,
+    postureScore: 64,
     isDemo: true,
     source: 'demo_seed',
     discoveredAssetIds: [

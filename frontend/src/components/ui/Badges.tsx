@@ -78,16 +78,22 @@ export const ClassificationBadge: React.FC<{
 
 const STATUS_STYLES: Record<FindingStatus, string> = {
   open: 'bg-[#EF4444]/10 text-[#FCA5A5] border-[#EF4444]/25',
+  under_review: 'bg-[#EAB308]/10 text-[#FDE047] border-[#EAB308]/25',
+  remediation_planned: 'bg-[#60A5FA]/10 text-[#93C5FD] border-[#60A5FA]/25',
   acknowledged: 'bg-[#3B82F6]/10 text-[#93C5FD] border-[#3B82F6]/25',
   remediated: 'bg-[#22C55E]/10 text-[#86EFAC] border-[#22C55E]/25',
+  accepted_risk: 'bg-[#F97316]/10 text-[#FDBA74] border-[#F97316]/25',
   false_positive: 'bg-[#94A3B8]/10 text-[#94A3B8] border-[#94A3B8]/25',
 };
 
 const STATUS_LABELS: Record<FindingStatus, string> = {
   open: 'Open',
+  under_review: 'Under Review',
+  remediation_planned: 'Remediation Planned',
   acknowledged: 'Acknowledged',
-  remediated: 'Remediated',
-  false_positive: 'False Positive',
+  remediated: 'Resolved (Evidenced)',
+  accepted_risk: 'Accepted Risk',
+  false_positive: 'Not Applicable / FP',
 };
 
 export const FindingStatusBadge: React.FC<{ status: FindingStatus }> = ({

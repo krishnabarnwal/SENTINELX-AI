@@ -1,6 +1,6 @@
 # SentinelX AI — Implementation Status
 
-**Last updated:** 2026-11-27 (Phase 2 completion)
+**Last updated:** 2026-11-27 (Phase 4 — Live Intelligence, E2E Verification & Reliability)
 
 ---
 
@@ -120,3 +120,54 @@
 | P2 | Scheduled scan capability (daily lab sweep) |
 | P2 | CORS restriction to specific origins in production |
 | P2 | Service-to-CPE mapping improvement for more precise NVD matches |
+
+---
+
+## Phase 3 — Frontend UI/UX Transformation (Complete)
+
+| Area | Status | Highlights |
+|---|---|---|
+| Design Tokens & Typography | ✅ Complete | Centralized CSS variables (`#080D16` app, `#0C121D` sidebar, `#111A27` primary surface, `#253244` borders), `16px` base scale, `Inter` + `JetBrains Mono`, `prefers-reduced-motion` |
+| AppShell & Demo Indicator | ✅ Complete | Refined 240px sidebar with active indicator bar, 60px header, compact non-distracting Demo pill, preserved `Ctrl+K` palette |
+| Overview Dashboard | ✅ Complete | SVG radial `PostureRing` gauge with methodology tooltip, 4 KPI cards (`34px` tabular numbers), AreaChart trend, horizontal severity & exposed-services bars, risk ranking, AI brief, recent activity |
+| Posture Score Consistency | ✅ Fixed | Reconciled `DEMO_SCANS[3].postureScore` (64) with `computePostureScore(DEMO_FINDINGS)` (64) across Overview, Reports, and History; guarded by unit test |
+| Network Topology | ✅ Complete | Larger `232px` category-icon nodes, `280px`/`215px` tier spacing, `smoothstep` edges with toggleable edge labels, dark-themed React Flow `<Controls />` & `<MiniMap />`, right-hand telemetry panel |
+| AI Security Analyst | ✅ Complete | Conversation-centered copilot layout, centered welcome state with 6-card prompt grid, multiline `Enter`/`Shift+Enter` composer, copy & retry controls, collapsible context/guardrails sidebar |
+| P1 Page Refinements | ✅ Complete | Guided 3-step `ScannerPage` with Live/XML tabs & elapsed timer; `AssetsPage` summary strip, density toggle & sticky header; `VulnerabilitiesPage` copyable evidence & `firstSeen`/`lastSeen`; `HistoryPage` trend chart & comparison deltas; `ReportsPage` white-paper assessment document preview; `SettingsPage` diagnostics & allowlist validation |
+
+---
+
+## Phase 4 — Live Intelligence, E2E Verification & Reliability (Complete)
+
+| Area | Status | Detail |
+|---|---|---|
+| Live Nmap Execution (`127.0.0.1`) | ✅ Verified | Executed real `quick_discovery` (1 host, 1s) and `port_audit_top1000` (1 host, 3 open ports, 2 findings, posture 99) via `scanner_service.start_scan()` → Nmap 7.993 → XML parser → findings engine → MongoDB `sentinelx_ai` |
+| Persistent NVD Advisory Cache | ✅ Implemented | `nvd_cache` collection in MongoDB (and local JSON fallback) with normalized key, TTL expiry, bounded size (`500`), and retry/403 backoff |
+| Live NVD Pipeline Wiring | ✅ Fixed & Tested | Wired `get_advisory_provider()` into `scanner_service._finalize_xml_into_scan()`; verified `services.nvd.nist.gov` reachable (`True`) and graceful 403 rate-limit handling |
+| Remediation Management Workflow | ✅ Implemented | Extended `FindingStatus` (`open`, `under_review`, `remediation_planned`, `acknowledged`, `remediated`, `accepted_risk`, `false_positive`) with persisted `analystNotes`, `verificationEvidence`, and `statusUpdatedAt` |
+| Scope-Aware Scan Comparison | ✅ Implemented | `HistoryPage` flags baseline/target scope or profile mismatches and labels unobserved hosts without assuming decommissioning |
+| Live Integration Diagnostics | ✅ Implemented | Added `POST /api/v1/diagnostics/verify` and on-demand verification cards in `SettingsPage` distinguishing operational, configured-unverified, rate-limited, degraded, and unavailable states |
+| Gemini AI Verification | ⚠️ Sandbox Policy Blocked | `GEMINI_API_KEY` configured (`gemini-2.5-flash`), but sandbox outbound policy returned `403 Forbidden` for `generativelanguage.googleapis.com`; deterministic fallback verified active |
+
+
+## Final Data Integrity & Test Isolation Fixes (2026-11-28)
+
+### Root Causes Identified & Fixed
+1. **Frontend Finding Duplication (`useAppStore.ts`)**: `addLiveScanResult` previously filtered `liveFindings` only by `f.scanId !== scan.id`, causing repeated scans of the same host to keep prior scan findings alongside new ones (explaining the jump from 3 to 7 findings). Updated to deduplicate by canonical `f.id`.
+2. **Strict Automated Test Isolation (`backend/tests/conftest.py`)**: Configured `MONGODB_DB_NAME=sentinelx_ai_test` and a temporary `DATA_DIR` before any `app.*` module imports, and restored a fail-fast session guard that asserts `sentinelx_ai` document counts remain unchanged.
+3. **Canonical Asset Identity & Idempotent Upserts (`xml_parser.py`, `storage.py`)**: Canonical asset IDs are now derived from `sha1(ip)` so newly discovered MAC addresses do not fork asset identities; `save_scan_results` preserves `firstDiscovered`, `macAddress`, `hostname`, `scanHistory`, `firstSeen`, `analystNotes`, and is idempotent for repeated `scanId`s.
+4. **Risk Presentation & Loopback Guard (`OverviewPage.tsx`, `findings_engine.py`)**: Unresolved critical findings now surface `Critical Exposure` instead of `Strong Posture`, `quick_discovery` scans surface `Limited Coverage`, and loopback (`127.0.0.1`/`::1`) findings are tagged `Loopback:` with `low` confidence.
+
+### Verification Results
+- **Backend pytest**: `72 passed` (strict live-DB isolation guard active, 0 warnings).
+- **Frontend TypeScript (`tsc --noEmit`)**: 0 errors.
+- **Frontend Vitest**: `25 passed` across 3 test files.
+- **Frontend Production Build (`npm run build`)**: Succeeded (`✓ built in 12.04s`).
+- **Database Integrity Dry-Run (`db_migrate_dryrun.py`)**: Verified 3 assets, 0 duplicate IP groups, 0 duplicate finding groups, and 0 orphaned findings.
+
+
+## Assessment Snapshot Integration Fix (2026-11-28)
+- Created `frontend/src/hooks/useAssessmentContext.ts` to fetch immutable per-scan bundles via `apiClient.getScan(selectedScanId)` for individual Live assessments while preserving Demo mode and Workspace mode.
+- Updated `ReportsPage.tsx` and `AnalystPage.tsx` to consume `useAssessmentContext`, disable exports/printing/AI queries while loading or invalid, and display the stored scan `postureScore` when a valid individual assessment snapshot is loaded.
+- Updated loopback evidence wording in `backend/app/services/findings_engine.py` to `"External network reachability has not been verified."`
+- **Verification**: Backend `pytest` (`72 passed`), Frontend `tsc --noEmit` (`0` errors), Frontend `vitest` (`29 passed`), Production `npm run build` (`✓ built in 20.95s`).

@@ -1,12 +1,15 @@
 import asyncio
+import logging
 import shutil
 import subprocess
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
+
 from app.config import settings
 from app.models.schemas import Asset, Finding, ScanProfileId, ScanRecord
 from app.services.findings_engine import compute_posture_score, evaluate_assets
+from app.services.nvd_provider import get_advisory_provider
 from app.services.security_controls import (
     PROFILE_CONFIG,
     build_nmap_argv,
@@ -15,10 +18,12 @@ from app.services.security_controls import (
 from app.services.storage import storage
 from app.services.xml_parser import parse_nmap_xml
 
+logger = logging.getLogger("sentinelx.scanner")
+
 
 class ScannerService:
     def __init__(self) -> None:
-        self._active_processes: dict[str, asyncio.subprocess.Process] = {}
+        self._active_processes: dict[str, subprocess.Popen[bytes]] = {}
         self._tasks: set[asyncio.Task] = set()
 
     def detect_nmap(self) -> tuple[bool, Optional[str]]:
@@ -36,8 +41,8 @@ class ScannerService:
             if proc.returncode == 0 and proc.stdout:
                 first_line = proc.stdout.strip().splitlines()[0]
                 return True, first_line
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Nmap version probe failed: %s", exc)
         return True, "installed"
 
     def active_scan_count(self) -> int:
@@ -94,57 +99,94 @@ class ScannerService:
         task.add_done_callback(self._tasks.discard)
         return record
 
+    def _run_nmap_blocking(
+        self,
+        scan_id: str,
+        argv: list[str],
+        timeout_seconds: int,
+    ) -> tuple[int, bytes, bytes]:
+        """Run controlled Nmap subprocess in a worker thread (Windows Uvicorn SelectorEventLoop safe)."""
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+        )
+        self._active_processes[scan_id] = proc
+        try:
+            stdout_bytes, stderr_bytes = proc.communicate(timeout=timeout_seconds)
+            return proc.returncode or 0, stdout_bytes, stderr_bytes
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise
+        finally:
+            self._active_processes.pop(scan_id, None)
+
     async def _run_nmap_subprocess(self, record: ScanRecord) -> None:
         started_dt = datetime.fromisoformat(record.startedAt)
         binary = shutil.which(settings.nmap_binary_path) or settings.nmap_binary_path
         argv = build_nmap_argv(binary, record.profile, record.target)
+        stage = "subprocess_launch"
 
         try:
-            proc = await asyncio.create_subprocess_exec(
-                *argv,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+            logger.info("Scan %s starting: target=%s profile=%s", record.id, record.target, record.profile)
+            returncode, stdout_bytes, stderr_bytes = await asyncio.to_thread(
+                self._run_nmap_blocking,
+                record.id,
+                argv,
+                settings.scan_timeout_seconds,
             )
-            self._active_processes[record.id] = proc
-            stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                proc.communicate(),
-                timeout=settings.scan_timeout_seconds,
-            )
-            self._active_processes.pop(record.id, None)
 
             # Check if cancelled externally
             current, _, _ = storage.get_scan_bundle(record.id)
             if current and current.status == "cancelled":
+                logger.info("Scan %s was cancelled by operator.", record.id)
                 return
 
             completed_dt = datetime.now(timezone.utc)
             duration = max(1, int((completed_dt - started_dt).total_seconds()))
 
-            if proc.returncode != 0:
-                err_text = stderr_bytes.decode("utf-8", errors="replace").strip()
+            if returncode != 0:
+                stage = "nmap_exit"
+                err_text = stderr_bytes.decode("utf-8", errors="replace").strip()[:400]
+                logger.error("Scan %s failed at %s (code=%s): %s", record.id, stage, returncode, err_text)
                 record.status = "failed"
                 record.completedAt = completed_dt.isoformat()
                 record.durationSeconds = duration
-                record.errorMessage = err_text or f"Nmap exited with code {proc.returncode}"
+                record.errorMessage = (
+                    f"[{stage}] Nmap exited with code {returncode}: {err_text}"
+                    if err_text
+                    else f"[{stage}] Nmap exited with code {returncode}."
+                )
                 storage.save_scan(record)
                 return
 
+            stage = "xml_parse_and_finalize"
             xml_text = stdout_bytes.decode("utf-8", errors="replace")
-            self._finalize_xml_into_scan(record, xml_text, completed_dt, duration)
+            await asyncio.to_thread(self._finalize_xml_into_scan, record, xml_text, completed_dt, duration)
+            logger.info(
+                "Scan %s completed in %ss: hosts=%s ports=%s findings=%s",
+                record.id,
+                duration,
+                record.hostsUp,
+                record.openPortsTotal,
+                record.findingsTotal,
+            )
 
-        except asyncio.TimeoutError:
-            proc = self._active_processes.pop(record.id, None)
-            if proc:
-                proc.kill()
+        except subprocess.TimeoutExpired:
+            logger.error("Scan %s timed out after %ss.", record.id, settings.scan_timeout_seconds)
             record.status = "failed"
             record.completedAt = datetime.now(timezone.utc).isoformat()
-            record.errorMessage = f"Scan timed out after {settings.scan_timeout_seconds}s."
+            record.errorMessage = f"[timeout] Scan timed out after {settings.scan_timeout_seconds}s."
             storage.save_scan(record)
         except Exception as exc:
-            self._active_processes.pop(record.id, None)
+            logger.exception("Scan %s failed at stage=%s", record.id, stage)
+            detail = str(exc).strip()
+            msg = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
             record.status = "failed"
             record.completedAt = datetime.now(timezone.utc).isoformat()
-            record.errorMessage = str(exc)
+            record.errorMessage = f"[{stage}] {msg[:350]}"
             storage.save_scan(record)
 
     def _finalize_xml_into_scan(
@@ -155,7 +197,12 @@ class ScannerService:
         duration: int,
     ) -> tuple[ScanRecord, list[Asset], list[Finding]]:
         parsed_assets = parse_nmap_xml(xml_text, record.id, completed_dt.isoformat())
-        evaluated_assets, findings = evaluate_assets(parsed_assets, record.id)
+        advisory_provider = get_advisory_provider()
+        evaluated_assets, findings = evaluate_assets(
+            parsed_assets,
+            record.id,
+            advisory_provider=advisory_provider,
+        )
 
         record.status = "completed"
         record.completedAt = completed_dt.isoformat()
@@ -198,7 +245,7 @@ class ScannerService:
         if not scan:
             return None
         proc = self._active_processes.pop(scan_id, None)
-        if proc and proc.returncode is None:
+        if proc and proc.poll() is None:
             proc.terminate()
         scan.status = "cancelled"
         scan.completedAt = datetime.now(timezone.utc).isoformat()

@@ -61,7 +61,11 @@ export const SEVERITY_ORDER: Record<Severity, number> = {
 export function computePostureScore(findings: Finding[], assetCount: number): number {
   if (assetCount === 0) return 100;
   const active = findings.filter(
-    (f) => f.status === 'open' || f.status === 'acknowledged',
+    (f) =>
+      f.status === 'open' ||
+      f.status === 'under_review' ||
+      f.status === 'remediation_planned' ||
+      f.status === 'acknowledged',
   );
   let penalty = 0;
   for (const f of active) {
@@ -72,6 +76,47 @@ export function computePostureScore(findings: Finding[], assetCount: number): nu
   }
   const raw = Math.round(Math.max(12, Math.min(99, 100 - penalty)));
   return raw;
+}
+
+export function selectAssessmentContext(
+  assets: Asset[],
+  findings: Finding[],
+  scans: ScanRecord[],
+  selectedScanId: string | null | undefined,
+): {
+  activeScan: ScanRecord | null;
+  assets: Asset[];
+  findings: Finding[];
+  scans: ScanRecord[];
+} {
+  if (!selectedScanId || selectedScanId === 'workspace') {
+    const completed = [...scans]
+      .filter((s) => s.status === 'completed')
+      .sort((a, b) => new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime());
+    return {
+      activeScan: completed[completed.length - 1] ?? scans[scans.length - 1] ?? null,
+      assets,
+      findings,
+      scans,
+    };
+  }
+
+  const activeScan = scans.find((s) => s.id === selectedScanId) ?? null;
+  if (!activeScan) {
+    return { activeScan: null, assets, findings, scans };
+  }
+
+  const assetIdSet = new Set(activeScan.discoveredAssetIds);
+  const scopedAssets = assets.filter((a) => assetIdSet.has(a.id));
+  const scopedFindings = findings.filter(
+    (f) => f.scanId === activeScan.id || assetIdSet.has(f.assetId),
+  );
+  return {
+    activeScan,
+    assets: scopedAssets,
+    findings: scopedFindings,
+    scans: [activeScan],
+  };
 }
 
 export function deriveDashboardMetrics(
@@ -94,7 +139,10 @@ export function deriveDashboardMetrics(
   );
 
   const activeFindings = findings.filter(
-    (f) => f.status !== 'remediated' && f.status !== 'false_positive',
+    (f) =>
+      f.status !== 'remediated' &&
+      f.status !== 'accepted_risk' &&
+      f.status !== 'false_positive',
   );
 
   const counts: Record<Severity, number> = {

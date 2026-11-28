@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { GitCompare, History, Search } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { GitCompare, History, Search, TrendingUp } from 'lucide-react';
 import { useActiveDataset } from '@/store/useAppStore';
 import { formatDuration } from '@/lib/metrics';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -28,6 +37,26 @@ export const HistoryPage: React.FC = () => {
     [scans, query],
   );
 
+  const chronologicalScans = useMemo(
+    () =>
+      [...scans]
+        .filter((s) => s.status === 'completed')
+        .sort(
+          (a, b) =>
+            new Date(a.startedAt).getTime() - new Date(b.startedAt).getTime(),
+        )
+        .map((s) => ({
+          label: new Date(s.startedAt).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+          }),
+          name: s.name,
+          posture: s.postureScore,
+          findings: s.findingsTotal,
+        })),
+    [scans],
+  );
+
   const [baselineId, setBaselineId] = useState<string>(
     sortedScans[1]?.id ?? sortedScans[0]?.id ?? '',
   );
@@ -50,7 +79,6 @@ export const HistoryPage: React.FC = () => {
     const addedAssets = addedIds.map((id) => assetLookup.get(id)?.ip ?? id);
     const removedAssets = removedIds.map((id) => assetLookup.get(id)?.ip ?? id);
 
-    // Check changed services across snapshots where available
     const changedServices: Array<{ ip: string; addedPorts: number[]; removedPorts: number[] }> = [];
     for (const asset of assets) {
       const sBase = asset.scanHistory.find((h) => h.scanId === base.id);
@@ -72,6 +100,7 @@ export const HistoryPage: React.FC = () => {
       addedAssets,
       removedAssets,
       changedServices,
+      scopeMismatch: base.target !== curr.target || base.profile !== curr.profile,
       postureDelta: curr.postureScore - base.postureScore,
       findingsDelta: curr.findingsTotal - base.findingsTotal,
       portsDelta: curr.openPortsTotal - base.openPortsTotal,
@@ -83,42 +112,123 @@ export const HistoryPage: React.FC = () => {
       <EmptyState
         title="No scan history recorded"
         description="Execute an authorized scan or import Nmap XML to build an auditable scan history."
-        icon={<History className="h-5 w-5" />}
+        icon={<History className="h-6 w-6 text-[#14B8A6]" />}
       />
     );
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[#F1F5F9]">
+          <h1 className="text-[26px] font-semibold tracking-tight text-[#F1F5F9] sm:text-[28px]">
             Scan History &amp; Baseline Comparison
           </h1>
-          <p className="text-xs text-[#94A3B8]">
-            Audit past scan runs, execution timings, and host/port deltas between assessments.
+          <p className="mt-1 text-sm text-[#A8B5C7]">
+            Audit completed scan runs, execution timings, and host/port deltas across assessments.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-md border border-[#202C3C] bg-[#101722] px-2.5 py-1.5">
-          <Search className="h-3.5 w-3.5 text-[#94A3B8]" />
+        <div className="flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3 py-2">
+          <Search className="h-4 w-4 text-[#75869B]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter scans..."
-            className="w-44 bg-transparent text-xs text-[#F1F5F9] placeholder-[#94A3B8] focus:outline-none"
+            placeholder="Filter scans by name, ID, target..."
+            className="w-52 bg-transparent text-[13px] text-[#F1F5F9] placeholder-[#75869B] focus:outline-none"
           />
         </div>
       </div>
 
+      {/* Historical Trend */}
+      {chronologicalScans.length >= 2 && (
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-[#14B8A6]" />
+              <h2 className="text-base font-semibold text-[#F1F5F9]">
+                Historical Posture &amp; Findings Progression
+              </h2>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-[#A8B5C7]">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#14B8A6]" />
+                Posture Score
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#F97316]" />
+                Findings
+              </span>
+            </div>
+          </div>
+          <div className="h-44 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={chronologicalScans}
+                margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="histPostureGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#14B8A6" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#14B8A6" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="#1B293A" strokeDasharray="3 3" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  stroke="#75869B"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={{ stroke: '#253244' }}
+                />
+                <YAxis
+                  stroke="#75869B"
+                  fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
+                  domain={[0, 100]}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#0C121D',
+                    borderColor: '#253244',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    color: '#F1F5F9',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="posture"
+                  name="Posture Score"
+                  stroke="#14B8A6"
+                  strokeWidth={2}
+                  fill="url(#histPostureGrad)"
+                  dot={{ r: 3.5, fill: '#14B8A6' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="findings"
+                  name="Total Findings"
+                  stroke="#F97316"
+                  strokeWidth={1.75}
+                  fill="transparent"
+                  dot={{ r: 3, fill: '#F97316' }}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
       {/* Scan Comparison Card */}
       {scans.length >= 2 && comparison && (
-        <div className="rounded-lg border border-[#202C3C] bg-[#101722] p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#202C3C] pb-3">
+        <div className="rounded-xl border border-[#253244] bg-[#111A27] p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#1B293A] pb-3.5">
             <div className="flex items-center gap-2">
               <GitCompare className="h-4 w-4 text-[#14B8A6]" />
-              <h2 className="text-sm font-semibold text-[#F1F5F9]">
+              <h2 className="text-base font-semibold text-[#F1F5F9]">
                 Scan Delta Comparison
               </h2>
             </div>
@@ -127,7 +237,7 @@ export const HistoryPage: React.FC = () => {
               <select
                 value={baselineId}
                 onChange={(e) => setBaselineId(e.target.value)}
-                className="rounded border border-[#202C3C] bg-[#0B101A] px-2.5 py-1 text-xs text-[#F1F5F9]"
+                className="rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-1.5 text-xs text-[#F1F5F9]"
                 aria-label="Baseline scan"
               >
                 {scans.map((s) => (
@@ -136,11 +246,11 @@ export const HistoryPage: React.FC = () => {
                   </option>
                 ))}
               </select>
-              <span className="text-[#94A3B8]">vs</span>
+              <span className="text-[#75869B]">vs</span>
               <select
                 value={targetScanId}
                 onChange={(e) => setTargetScanId(e.target.value)}
-                className="rounded border border-[#202C3C] bg-[#0B101A] px-2.5 py-1 text-xs text-[#F1F5F9]"
+                className="rounded-lg border border-[#253244] bg-[#0C121D] px-3 py-1.5 text-xs text-[#F1F5F9]"
                 aria-label="Comparison scan"
               >
                 {scans.map((s) => (
@@ -152,53 +262,80 @@ export const HistoryPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-4 text-xs">
-            <div className="rounded border border-[#202C3C] bg-[#0B101A] p-3">
-              <div className="text-[10px] uppercase text-[#94A3B8]">Posture Delta</div>
-              <div
-                className={`font-mono-tech mt-1 text-lg font-bold ${
-                  comparison.postureDelta >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'
-                }`}
-              >
-                {comparison.postureDelta >= 0
-                  ? `+${comparison.postureDelta}`
-                  : comparison.postureDelta}{' '}
-                pts
+          {comparison.scopeMismatch && (
+            <div className="mb-3.5 rounded-lg border border-[#EAB308]/30 bg-[#EAB308]/10 px-3.5 py-2 text-xs text-[#FDE047]">
+              <strong>Scope/Profile Difference:</strong> Baseline ({comparison.base.target}, {comparison.base.profileLabel}) and target ({comparison.curr.target}, {comparison.curr.profileLabel}) used different scan parameters. Unobserved hosts or ports may reflect scope differences rather than confirmed remediation or decommissioning.
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-4 text-xs">
+            <div className="rounded-xl border border-[#1B293A] bg-[#0C121D] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
+                Posture &amp; Findings Delta
               </div>
-              <div className="text-[11px] text-[#94A3B8]">
-                {comparison.base.postureScore} → {comparison.curr.postureScore}
+              <div className="mt-2 flex items-baseline gap-3">
+                <span
+                  className={`font-mono-tech text-2xl font-bold ${
+                    comparison.postureDelta > 0
+                      ? 'text-[#22C55E]'
+                      : comparison.postureDelta < 0
+                        ? 'text-[#EF4444]'
+                        : 'text-[#A8B5C7]'
+                  }`}
+                >
+                  {comparison.postureDelta > 0
+                    ? `+${comparison.postureDelta}`
+                    : comparison.postureDelta}{' '}
+                  pts
+                </span>
+                <span className="font-mono-tech text-xs text-[#A8B5C7]">
+                  ({comparison.base.postureScore} → {comparison.curr.postureScore})
+                </span>
+              </div>
+              <div className="mt-1.5 text-xs text-[#A8B5C7]">
+                Findings: {comparison.base.findingsTotal} → {comparison.curr.findingsTotal} (
+                <span
+                  className={
+                    comparison.findingsDelta <= 0 ? 'text-[#22C55E]' : 'text-[#F97316]'
+                  }
+                >
+                  {comparison.findingsDelta > 0
+                    ? `+${comparison.findingsDelta}`
+                    : comparison.findingsDelta}
+                </span>
+                ) · Ports: {comparison.portsDelta > 0 ? `+${comparison.portsDelta}` : comparison.portsDelta}
               </div>
             </div>
 
-            <div className="rounded border border-[#202C3C] bg-[#0B101A] p-3">
-              <div className="text-[10px] uppercase text-[#94A3B8]">
-                Newly Discovered Assets ({comparison.addedAssets.length})
+            <div className="rounded-xl border border-[#1B293A] bg-[#0C121D] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
+                Added Assets ({comparison.addedAssets.length})
               </div>
-              <div className="font-mono-tech mt-1 text-[11px] text-[#22C55E]">
+              <div className="font-mono-tech mt-2 text-xs text-[#22C55E]">
                 {comparison.addedAssets.length > 0
                   ? comparison.addedAssets.join(', ')
-                  : 'None'}
+                  : 'No new hosts'}
               </div>
             </div>
 
-            <div className="rounded border border-[#202C3C] bg-[#0B101A] p-3">
-              <div className="text-[10px] uppercase text-[#94A3B8]">
-                Removed / Offline Assets ({comparison.removedAssets.length})
+            <div className="rounded-xl border border-[#1B293A] bg-[#0C121D] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
+                Not Observed in Target ({comparison.removedAssets.length})
               </div>
-              <div className="font-mono-tech mt-1 text-[11px] text-[#F97316]">
+              <div className="font-mono-tech mt-2 text-xs text-[#F97316]">
                 {comparison.removedAssets.length > 0
                   ? comparison.removedAssets.join(', ')
                   : 'None'}
               </div>
             </div>
 
-            <div className="rounded border border-[#202C3C] bg-[#0B101A] p-3">
-              <div className="text-[10px] uppercase text-[#94A3B8]">
+            <div className="rounded-xl border border-[#1B293A] bg-[#0C121D] p-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
                 Changed Ports / Services
               </div>
-              <div className="mt-1 space-y-0.5 text-[11px]">
+              <div className="mt-2 space-y-1 text-xs">
                 {comparison.changedServices.length === 0 ? (
-                  <span className="text-[#94A3B8]">No port changes recorded</span>
+                  <span className="text-[#75869B]">No port changes recorded</span>
                 ) : (
                   comparison.changedServices.map((cs) => (
                     <div key={cs.ip} className="font-mono-tech text-[#F1F5F9]">
@@ -223,47 +360,53 @@ export const HistoryPage: React.FC = () => {
       )}
 
       {/* History Table */}
-      <div className="overflow-hidden rounded-lg border border-[#202C3C] bg-[#101722]">
+      <div className="overflow-hidden rounded-xl border border-[#253244] bg-[#111A27]">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#202C3C] bg-[#0B101A] text-[11px] uppercase tracking-wider text-[#94A3B8]">
-                <th className="px-4 py-2.5 font-medium">Scan ID / Name</th>
-                <th className="px-4 py-2.5 font-medium">Target</th>
-                <th className="px-4 py-2.5 font-medium">Profile</th>
-                <th className="px-4 py-2.5 font-medium">Started</th>
-                <th className="px-4 py-2.5 font-medium">Duration</th>
-                <th className="px-4 py-2.5 text-center font-medium">Hosts</th>
-                <th className="px-4 py-2.5 text-center font-medium">Findings</th>
-                <th className="px-4 py-2.5 text-right font-medium">Posture</th>
+              <tr className="border-b border-[#253244] bg-[#0C121D] text-[11px] font-semibold uppercase tracking-wider text-[#75869B]">
+                <th className="px-4 py-3">Scan ID / Name</th>
+                <th className="px-4 py-3">Target</th>
+                <th className="px-4 py-3">Profile</th>
+                <th className="px-4 py-3">Started</th>
+                <th className="px-4 py-3">Duration</th>
+                <th className="px-4 py-3 text-center">Hosts</th>
+                <th className="px-4 py-3 text-center">Findings</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Posture</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#202C3C]/70">
+            <tbody className="divide-y divide-[#1B293A]">
               {sortedScans.map((sc) => (
-                <tr key={sc.id} className="hover:bg-[#151E2B]">
-                  <td className="px-4 py-3">
+                <tr key={sc.id} className="transition-colors hover:bg-[#162130]">
+                  <td className="px-4 py-3.5">
                     <div className="font-medium text-[#F1F5F9]">{sc.name}</div>
-                    <div className="font-mono-tech text-[10px] text-[#94A3B8]">
+                    <div className="font-mono-tech text-[11px] text-[#75869B]">
                       {sc.id} · {sc.source}
                     </div>
                   </td>
-                  <td className="font-mono-tech px-4 py-3 text-[#F1F5F9]">
+                  <td className="font-mono-tech px-4 py-3.5 text-[#F1F5F9]">
                     {sc.target}
                   </td>
-                  <td className="px-4 py-3 text-[#94A3B8]">{sc.profileLabel}</td>
-                  <td className="px-4 py-3 text-[11px] text-[#94A3B8]">
+                  <td className="px-4 py-3.5 text-[#A8B5C7]">{sc.profileLabel}</td>
+                  <td className="px-4 py-3.5 text-xs text-[#A8B5C7]">
                     {new Date(sc.startedAt).toLocaleString()}
                   </td>
-                  <td className="font-mono-tech px-4 py-3 text-[#94A3B8]">
+                  <td className="font-mono-tech px-4 py-3.5 text-[#A8B5C7]">
                     {formatDuration(sc.durationSeconds)}
                   </td>
-                  <td className="font-mono-tech px-4 py-3 text-center text-[#F1F5F9]">
+                  <td className="font-mono-tech px-4 py-3.5 text-center text-[#F1F5F9] tabular-nums">
                     {sc.hostsUp}
                   </td>
-                  <td className="font-mono-tech px-4 py-3 text-center text-[#F1F5F9]">
+                  <td className="font-mono-tech px-4 py-3.5 text-center text-[#F1F5F9] tabular-nums">
                     {sc.findingsTotal}
                   </td>
-                  <td className="font-mono-tech px-4 py-3 text-right font-semibold text-[#14B8A6]">
+                  <td className="px-4 py-3.5 text-center">
+                    <span className="rounded-md border border-[#22C55E]/30 bg-[#22C55E]/10 px-2 py-0.5 text-[11px] font-semibold uppercase text-[#22C55E]">
+                      {sc.status}
+                    </span>
+                  </td>
+                  <td className="font-mono-tech px-4 py-3.5 text-right font-bold text-[#14B8A6] tabular-nums">
                     {sc.postureScore}/100
                   </td>
                 </tr>
