@@ -164,3 +164,10 @@
 - **Frontend Vitest**: `25 passed` across 3 test files.
 - **Frontend Production Build (`npm run build`)**: Succeeded (`✓ built in 12.04s`).
 - **Database Integrity Dry-Run (`db_migrate_dryrun.py`)**: Verified 3 assets, 0 duplicate IP groups, 0 duplicate finding groups, and 0 orphaned findings.
+
+
+## Assessment Snapshot Integration Fix (2026-11-28)
+- Created `frontend/src/hooks/useAssessmentContext.ts` to fetch immutable per-scan bundles via `apiClient.getScan(selectedScanId)` for individual Live assessments while preserving Demo mode and Workspace mode.
+- Updated `ReportsPage.tsx` and `AnalystPage.tsx` to consume `useAssessmentContext`, disable exports/printing/AI queries while loading or invalid, and display the stored scan `postureScore` when a valid individual assessment snapshot is loaded.
+- Updated loopback evidence wording in `backend/app/services/findings_engine.py` to `"External network reachability has not been verified."`
+- **Verification**: Backend `pytest` (`72 passed`), Frontend `tsc --noEmit` (`0` errors), Frontend `vitest` (`29 passed`), Production `npm run build` (`✓ built in 20.95s`).

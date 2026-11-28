@@ -428,7 +428,7 @@ def evaluate_assets(
             if f.severity != "info":
                 f.confidence = "low"
             if "loopback" not in f.impact.lower():
-                f.impact = f"{f.impact} (Observed on loopback interface {f.assetIp}; not externally reachable.)"
+                f.impact = f"{f.impact} (Observed on loopback interface {f.assetIp}; External network reachability has not been verified.)"
 
     # Sort findings by severity & priority and re-number remediationPriority
     sev_order = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}

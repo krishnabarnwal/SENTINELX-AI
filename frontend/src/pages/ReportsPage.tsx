@@ -1,20 +1,30 @@
 import React, { useMemo } from 'react';
 import { Download, FileSpreadsheet, Printer } from 'lucide-react';
-import { useActiveDataset, useAppStore } from '@/store/useAppStore';
-import { deriveDashboardMetrics, selectAssessmentContext, SEVERITY_ORDER } from '@/lib/metrics';
+import { useAssessmentContext } from '@/hooks/useAssessmentContext';
+import { deriveDashboardMetrics, SEVERITY_ORDER } from '@/lib/metrics';
 import { SentinelLogo } from '@/components/ui/SentinelLogo';
 
 export const ReportsPage: React.FC = () => {
-  const { isDemo, assets: allAssets, findings: allFindings, scans: allScans } = useActiveDataset();
-  const selectedScanContextId = useAppStore((s) => s.selectedScanContextId);
-  const { activeScan: latestScan, assets, findings, scans } = useMemo(
-    () => selectAssessmentContext(allAssets, allFindings, allScans, selectedScanContextId),
-    [allAssets, allFindings, allScans, selectedScanContextId],
-  );
-  const metrics = useMemo(
+  const {
+    isDemo,
+    activeScan: latestScan,
+    assets,
+    findings,
+    scans,
+    isLoading,
+    isSnapshotValid,
+  } = useAssessmentContext();
+  const rawMetrics = useMemo(
     () => deriveDashboardMetrics(assets, findings, scans),
     [assets, findings, scans],
   );
+  // For an individual completed assessment with a valid snapshot, use its stored postureScore
+  const metrics = useMemo(() => {
+    if (isSnapshotValid && latestScan?.status === 'completed' && typeof latestScan.postureScore === 'number') {
+      return { ...rawMetrics, postureScore: latestScan.postureScore };
+    }
+    return rawMetrics;
+  }, [rawMetrics, isSnapshotValid, latestScan]);
 
   const orderedFindings = useMemo(
     () =>
@@ -129,7 +139,8 @@ export const ReportsPage: React.FC = () => {
           <button
             type="button"
             onClick={exportJson}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130]"
+            disabled={isLoading || !isSnapshotValid}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-4 w-4 text-[#60A5FA]" />
             Export JSON
@@ -137,7 +148,8 @@ export const ReportsPage: React.FC = () => {
           <button
             type="button"
             onClick={exportCsv}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130]"
+            disabled={isLoading || !isSnapshotValid}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#253244] bg-[#111A27] px-3.5 py-2 text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#33465E] hover:bg-[#162130] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4 text-[#14B8A6]" />
             Export CSV
@@ -145,7 +157,8 @@ export const ReportsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#14B8A6] px-4 py-2 text-[13px] font-semibold text-[#080D16] transition-colors hover:bg-[#2DD4BF]"
+            disabled={isLoading || !isSnapshotValid}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#14B8A6] px-4 py-2 text-[13px] font-semibold text-[#080D16] transition-colors hover:bg-[#2DD4BF] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Printer className="h-4 w-4" />
             Print / Save PDF

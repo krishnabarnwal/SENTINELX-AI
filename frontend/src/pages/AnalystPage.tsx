@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { useActiveDataset, useAppStore } from '@/store/useAppStore';
 import { apiClient } from '@/api/client';
-import { deriveDashboardMetrics, selectAssessmentContext, SEVERITY_ORDER } from '@/lib/metrics';
+import { useAssessmentContext } from '@/hooks/useAssessmentContext';
+import { deriveDashboardMetrics, SEVERITY_ORDER } from '@/lib/metrics';
 import { SentinelLogo } from '@/components/ui/SentinelLogo';
 import type { AnalystMessage } from '@/types/security';
 
@@ -118,12 +119,23 @@ function buildLocalDeterministicAnswer(
 }
 
 export const AnalystPage: React.FC = () => {
-  const { assets, findings, scans } = useActiveDataset();
+  const { scans } = useActiveDataset();
+  const {
+    activeScan,
+    assets: scopedAssets,
+    findings: scopedFindings,
+    scans: scopedScans,
+    isLoading: contextLoading,
+    isSnapshotValid,
+  } = useAssessmentContext();
+  const scoped = useMemo(
+    () => ({ assets: scopedAssets, findings: scopedFindings, scans: scopedScans }),
+    [scopedAssets, scopedFindings, scopedScans],
+  );
   const systemStatus = useAppStore((s) => s.systemStatus);
   const analystMessages = useAppStore((s) => s.analystMessages);
   const addAnalystMessage = useAppStore((s) => s.addAnalystMessage);
   const clearAnalystMessages = useAppStore((s) => s.clearAnalystMessages);
-  const selectedScanContextId = useAppStore((s) => s.selectedScanContextId);
   const setSelectedScanContextId = useAppStore((s) => s.setSelectedScanContextId);
 
   const [input, setInput] = useState('');
@@ -132,23 +144,13 @@ export const AnalystPage: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
-  const activeScan = useMemo(
-    () => scans.find((s) => s.id === selectedScanContextId) ?? scans[scans.length - 1] ?? null,
-    [scans, selectedScanContextId],
-  );
-
-  const scoped = useMemo(
-    () => selectAssessmentContext(assets, findings, scans, activeScan?.id),
-    [assets, findings, scans, activeScan?.id],
-  );
-
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [analystMessages.length, loading]);
 
   const submitQuestion = async (questionText: string) => {
     const trimmed = questionText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || contextLoading || !isSnapshotValid) return;
 
     const userMsg: AnalystMessage = {
       id: `msg-${Date.now()}-u`,
