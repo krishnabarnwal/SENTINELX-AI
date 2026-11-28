@@ -26,6 +26,8 @@ import { CommandPalette } from '@/components/layout/CommandPalette';
 import { useAppStore } from '@/store/useAppStore';
 import { SeverityBadge } from '@/components/ui/Badges';
 import { formatRelativeTime } from '@/lib/metrics';
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
+
 
 interface NavGroup {
   label: string;
@@ -364,14 +366,16 @@ export const AppShell: React.FC = () => {
             {mode === 'demo' && (
               <div className="hidden items-center gap-1.5 rounded-full border border-[#EAB308]/30 bg-[#EAB308]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#EAB308] md:inline-flex">
                 <Sparkles className="h-3 w-3" />
-                <span>Simulated Demo Data</span>
-                <button
-                  type="button"
-                  onClick={() => navigate('/scanner')}
-                  className="ml-1 underline decoration-[#EAB308]/50 underline-offset-2 hover:text-[#FDE047]"
-                >
-                  Scan Live
-                </button>
+                <span>{IS_PUBLIC_DEMO ? 'Public Demo — Simulated Data' : 'Simulated Demo Data'}</span>
+                {!IS_PUBLIC_DEMO && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/scanner')}
+                    className="ml-1 underline decoration-[#EAB308]/50 underline-offset-2 hover:text-[#FDE047]"
+                  >
+                    Scan Live
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -409,35 +413,37 @@ export const AppShell: React.FC = () => {
               <Search className="h-4 w-4" />
             </button>
 
-            {/* Demo / Live Mode Switcher */}
-            <div
-              className="flex items-center rounded-lg border border-[#253244] bg-[#111A27] p-0.5 text-xs"
-              role="group"
-              aria-label="Environment data mode"
-            >
-              <button
-                type="button"
-                onClick={() => setMode('demo')}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  mode === 'demo'
-                    ? 'bg-[#EAB308]/15 text-[#EAB308]'
-                    : 'text-[#A8B5C7] hover:text-[#F1F5F9]'
-                }`}
+            {/* Demo / Live Mode Switcher — hidden in public demo builds */}
+            {!IS_PUBLIC_DEMO && (
+              <div
+                className="flex items-center rounded-lg border border-[#253244] bg-[#111A27] p-0.5 text-xs"
+                role="group"
+                aria-label="Environment data mode"
               >
-                Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('live')}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                  mode === 'live'
-                    ? 'bg-[#22C55E]/15 text-[#22C55E]'
-                    : 'text-[#A8B5C7] hover:text-[#F1F5F9]'
-                }`}
-              >
-                Live
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setMode('demo')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    mode === 'demo'
+                      ? 'bg-[#EAB308]/15 text-[#EAB308]'
+                      : 'text-[#A8B5C7] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  Demo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('live')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                    mode === 'live'
+                      ? 'bg-[#22C55E]/15 text-[#22C55E]'
+                      : 'text-[#A8B5C7] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  Live
+                </button>
+              </div>
+            )}
 
             {/* API connectivity pill */}
             <button
@@ -575,8 +581,18 @@ export const AppShell: React.FC = () => {
           </div>
         </header>
 
+        {/* Public Demo banner — shown only in public demo builds */}
+        {IS_PUBLIC_DEMO && (
+          <div className="no-print flex items-center justify-center gap-2 border-b border-[#EAB308]/20 bg-[#EAB308]/8 px-4 py-1.5 text-xs text-[#EAB308]">
+            <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="font-medium">Public Demo</span>
+            <span className="text-[#EAB308]/70">—</span>
+            <span>Simulated network intelligence. No backend required. Install locally for live Nmap scanning.</span>
+          </div>
+        )}
+
         {/* Compact mobile demo notice (shown only below md where topbar badge is hidden) */}
-        {mode === 'demo' && (
+        {mode === 'demo' && !IS_PUBLIC_DEMO && (
           <div className="no-print flex items-center justify-between gap-2 border-b border-[#1B293A] bg-[#0C121D] px-4 py-1.5 text-xs text-[#EAB308] md:hidden">
             <span>Simulated Demo Dataset Active</span>
             <button

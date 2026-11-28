@@ -26,6 +26,9 @@ frontend/.vite/
 Thumbs.db
 backend/data/*.db
 backend/data/scans/*.xml
+backend/data/live_store.json
+.vercel
+
 # Dependency backups
 *.bak
 

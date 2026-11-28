@@ -22,6 +22,7 @@ import { useAppStore } from '@/store/useAppStore';
 import type { ScanProfileId, ScanRecord } from '@/types/security';
 import { formatDuration } from '@/lib/metrics';
 import { SeverityBadge } from '@/components/ui/Badges';
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
 
 interface ProfileOption {
   id: ScanProfileId;
@@ -117,6 +118,7 @@ export const ScannerPage: React.FC = () => {
   const [isImportingXml, setIsImportingXml] = useState(false);
 
   useEffect(() => {
+    if (IS_PUBLIC_DEMO) return;
     apiClient
       .getHealth()
       .then((h) => setSystemStatus(apiClient.toSystemStatus(h, systemStatus.environment)))
@@ -292,6 +294,38 @@ export const ScannerPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Public Demo notice — replaces live scanning UI */}
+      {IS_PUBLIC_DEMO && (
+        <div className="rounded-xl border border-[#14B8A6]/30 bg-[#14B8A6]/8 p-6 text-center space-y-3">
+          <div className="flex justify-center">
+            <Radar className="h-10 w-10 text-[#14B8A6] opacity-60" />
+          </div>
+          <h2 className="text-lg font-semibold text-[#F1F5F9]">Live Scanning — Local Installation Required</h2>
+          <p className="mx-auto max-w-xl text-sm text-[#A8B5C7]">
+            This is a public demo. Live Nmap scanning requires a local installation with the FastAPI backend,
+            Nmap 7+, and Npcap running on your machine. All other modules display authentic simulated
+            network intelligence data.
+          </p>
+          <div className="pt-2 flex justify-center gap-3 flex-wrap text-xs text-[#75869B]">
+            <span className="rounded-lg border border-[#253244] bg-[#111A27] px-3 py-1.5">Nmap 7+ required</span>
+            <span className="rounded-lg border border-[#253244] bg-[#111A27] px-3 py-1.5">FastAPI backend required</span>
+            <span className="rounded-lg border border-[#253244] bg-[#111A27] px-3 py-1.5">Windows / Linux / macOS</span>
+          </div>
+          <p className="text-xs text-[#75869B]">
+            See the{' '}
+            <a
+              href="https://github.com/Krishnamurari7/SentinelX-AI"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#14B8A6] underline underline-offset-2 hover:text-[#2DD4BF]"
+            >
+              GitHub README
+            </a>{' '}
+            for local setup instructions.
+          </p>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

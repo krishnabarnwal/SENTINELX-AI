@@ -1,3 +1,4 @@
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
 import type {
   Asset,
   Finding,
@@ -21,6 +22,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (IS_PUBLIC_DEMO) {
+    throw new ApiError(
+      403,
+      'Network requests are disabled in public demo mode. Live scanning and backend telemetry require a private local installation.',
+    );
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {

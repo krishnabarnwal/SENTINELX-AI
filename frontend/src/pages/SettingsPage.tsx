@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { apiClient, ApiError } from '@/api/client';
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
 
 type DiagResult = {
   fastapi: { status: string; detail: string };
@@ -318,17 +319,25 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <div className="font-medium text-[#F1F5F9]">Active Data Mode</div>
                 <div className="text-xs text-[#A8B5C7]">
-                  Switch between seeded demo or live scan telemetry
+                  {IS_PUBLIC_DEMO
+                    ? 'Public demo — fixed to Demo mode'
+                    : 'Switch between seeded demo or live scan telemetry'}
                 </div>
               </div>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as 'demo' | 'live')}
-                className="rounded-lg border border-[#253244] bg-[#111A27] px-3 py-1.5 text-xs font-medium text-[#F1F5F9]"
-              >
-                <option value="demo">Demo</option>
-                <option value="live">Live</option>
-              </select>
+              {IS_PUBLIC_DEMO ? (
+                <span className="rounded-lg border border-[#EAB308]/30 bg-[#EAB308]/10 px-3 py-1.5 text-xs font-medium text-[#EAB308]">
+                  Demo
+                </span>
+              ) : (
+                <select
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value as 'demo' | 'live')}
+                  className="rounded-lg border border-[#253244] bg-[#111A27] px-3 py-1.5 text-xs font-medium text-[#F1F5F9]"
+                >
+                  <option value="demo">Demo</option>
+                  <option value="live">Live</option>
+                </select>
+              )}
             </div>
 
             <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#1B293A] bg-[#0C121D] p-3.5">

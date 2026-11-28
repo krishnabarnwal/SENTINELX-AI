@@ -5,6 +5,7 @@ import {
   DEMO_SCANS,
   DEMO_TOPOLOGY_EDGES,
 } from '@/data/demoDataset';
+import { IS_PUBLIC_DEMO } from '@/config/publicDemo';
 import type {
   AnalystMessage,
   AppNotification,
@@ -106,7 +107,7 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
 ];
 
 export const useAppStore = create<AppState>((set) => ({
-  mode: 'demo',
+  mode: IS_PUBLIC_DEMO ? 'demo' : ('demo' as DataMode),
   sidebarCollapsed: false,
   commandPaletteOpen: false,
   globalSearch: '',
@@ -138,11 +139,14 @@ export const useAppStore = create<AppState>((set) => ({
   analystMessages: [],
   selectedScanContextId: DEMO_SCANS[DEMO_SCANS.length - 1].id,
 
-  setMode: (mode) =>
+  setMode: (mode) => {
+    // In public demo builds, switching to live is permanently blocked
+    if (IS_PUBLIC_DEMO) return;
     set((s) => ({
       mode,
       systemStatus: { ...s.systemStatus, environment: mode },
-    })),
+    }));
+  },
 
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
